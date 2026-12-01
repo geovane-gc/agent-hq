@@ -23,7 +23,7 @@ into their monitor so you can type straight into their terminal.
 
 ![The office: agents at work, three of them raising a hand for approval](docs/screenshots/office-overview.jpg)
 
-> **Status:** early, but fully playable. Feedback and contributions are welcome.
+> **Status:** functional but incomplete: early, but fully playable. See [Development status](#development-status).
 
 ---
 
@@ -88,6 +88,31 @@ into their monitor so you can type straight into their terminal.
   *Join meeting*) to be in the room's voice channel; share your screen and it plays on the wall and full size for
   everyone in the meeting.
 - **Desktop app**: runs as an Electron app by default; a browser version is available too.
+
+## Development status
+
+**Functional but incomplete.** The core loop the project sets out to deliver works end to end: hire agents, give them
+tasks on the board, run each one as a real Claude Code session in its own git worktree, watch and drive them from the 3D
+office, and play together in multiplayer. `npm run typecheck`, `npm run build` and the end-to-end smoke test
+(`npm run smoke`, 41/41 checks against a fake Claude CLI) pass. A few planned mechanics are still marked as TODOs in the
+code, and the app is only tested on Windows. Last commit: 2026-10-03.
+
+Implemented ✅
+- 3D campus/office with overview and first-person cameras (`apps/web/src/office3d/`)
+- Per-agent Claude Code terminal over a PTY, status driven by Claude Code hooks (`packages/core/src/terminal.ts`, `packages/core/src/hooks/`)
+- Task board with git worktree per task and auto-dispatch (`packages/core/src/orchestrator.ts`, `packages/core/src/git.ts`)
+- Coordinators delegating through the built-in `agent-hq` MCP server (`packages/core/src/mcp/hq-mcp.ts`)
+- Per-project agent memory, usage report, approvals/auto mode
+- Balcony crew from `.claude/agents`, boss mailbox and player mail (`repo-agents.ts`, `mailbox.ts`, `player-mail.ts`)
+- Excalidraw whiteboards, decorate mode, room/desk/building customization, career economy
+- Multiplayer via remote runners, proximity voice chat and meeting-room screen sharing
+- Electron desktop app and browser mode
+
+Missing or partial 🚧
+- Economy "phase 2" bonuses: CI-green and no-revert payouts are configured but not applied (`packages/core/src/economy-config.ts`, `economy.ts`)
+- Room-style renovations are free in every mode; career pricing is not implemented (`packages/protocol/src/catalog.ts`)
+- macOS and Linux are supported by design but untested
+- No unit test suite; verification is the typecheck, build and smoke script
 
 ## Screenshots
 
