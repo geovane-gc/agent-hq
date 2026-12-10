@@ -218,6 +218,15 @@ async function main() {
   check('transcript has the reply (Stop last_assistant_message)', transcript.some((t) => t.kind === 'text' && /You said: "Hello from the smoke test"/.test(t.text)));
   check('transcript has the turn result', transcript.some((t) => t.kind === 'result' && t.text === 'Turn finished.'));
 
+  // Reading the company's brain sends the agent to pray at the Mother Tree for a while.
+  const brain = path.join(base, 'brand-brain.md');
+  writeFileSync(brain, '# Brand brain\n');
+  await owner.request('send_message', { agentId: agent.id, text: `Read the brand fake:tool=Read fake:file=${brain.replaceAll('\\', '/')}` });
+  const praying = await owner.waitFor('prayer', agentEvent(agent.id, (a) => a.prayer?.file === 'brand-brain.md')).then(() => true, () => false);
+  check('reading brand-brain.md starts a prayer', praying);
+  const prayed = await owner.waitFor('prayer ends', agentEvent(agent.id, (a) => !a.prayer), 15_000).then(() => true, () => false);
+  check('the prayer ends by itself', prayed);
+
   // A tool that needs permission: an HQ MCP tool, approved from the agent's terminal.
   await owner.request('send_message', { agentId: agent.id, text: 'Who is on the team? fake:tool=mcp__agent-hq__list_team' });
   await owner.waitFor('permission prompt', agentEvent(agent.id, (a) => a.status === 'awaiting_approval'));

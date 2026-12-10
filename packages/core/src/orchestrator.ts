@@ -28,6 +28,7 @@ import type {
   WhiteboardCommandName,
 } from '@agent-hq/protocol';
 import { ACCOUNTS_DIR } from './accounts.ts';
+import { brainRead, PRAYER_MS } from './brain.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { HAIR_COLORS, HAIR_STYLES, SKIN_TONES } from '@agent-hq/protocol/catalog';
@@ -140,6 +141,8 @@ export class Orchestrator {
   private readonly playerMail: PlayerMailbox;
   /** Repo agents walking between the balcony and a hot desk. */
   private readonly walks = new Map<ID, NodeJS.Timeout>();
+  /** Ends an agent's prayer at the Mother Tree (brain.ts). */
+  private readonly prayers = new Map<ID, NodeJS.Timeout>();
   /** Events for a single player (e.g. their account login terminal), for the server to deliver. */
   readonly userEvents = new EventEmitter<{ event: [ID, ServerEvent] }>();
   /** Running `claude auth login` terminals, by account id. */
@@ -228,6 +231,7 @@ export class Orchestrator {
 
   shutdown(): Promise<void> {
     for (const timer of this.walks.values()) clearTimeout(timer);
+    for (const timer of this.prayers.values()) clearTimeout(timer);
     this.terminal.dispose();
     if (this.accountTimer) clearInterval(this.accountTimer);
     for (const login of this.logins.values()) login.session.close().catch(() => {});
@@ -1320,6 +1324,17 @@ export class Orchestrator {
     }
   }
 
+  /** The agent read the company's brain: it prays at the Mother Tree for a while (longer if it keeps reading). */
+  private pray(agentId: ID, file: string) {
+    const until = Date.now() + PRAYER_MS;
+    this.store.patch('agent', agentId, { prayer: { file, until } });
+    clearTimeout(this.prayers.get(agentId));
+    this.prayers.set(agentId, setTimeout(() => {
+      this.prayers.delete(agentId);
+      if (this.store.get('agent', agentId)?.prayer) this.store.patch('agent', agentId, { prayer: null });
+    }, PRAYER_MS));
+  }
+
   private onSessionEvent(agentId: ID, taskId: ID | null, sessionKey: string, e: RunnerSessionEvent) {
     const agent = this.store.get('agent', agentId);
     if (!agent) return;
@@ -1344,10 +1359,13 @@ export class Orchestrator {
         if (task) this.store.patch('task', task.id, { branch: e.branch, worktreePath: e.worktreePath });
         return;
 
-      case 'transcript':
+      case 'transcript': {
         this.log(agentId, taskId, e.kind, e.text, e.meta);
+        const brain = e.kind === 'tool_use' ? brainRead(e.meta?.tool, e.meta?.input) : null;
+        if (brain) this.pray(agentId, brain);
         if (current && e.kind === 'text' && !e.meta?.subagent) live!.lastText = e.text;
         return;
+      }
 
       case 'turn_start':
         if (!current) return;

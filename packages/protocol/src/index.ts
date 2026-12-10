@@ -101,7 +101,7 @@ export interface Building {
 }
 
 /** Options for each of these are listed in catalog.ts. */
-export type FloorMaterial = 'wood' | 'wood_light' | 'wood_dark' | 'herringbone' | 'carpet' | 'carpet_gray' | 'concrete' | 'tiles' | 'checker' | 'terrazzo';
+export type FloorMaterial = 'wood' | 'wood_light' | 'wood_dark' | 'herringbone' | 'carpet' | 'carpet_gray' | 'concrete' | 'tiles' | 'checker' | 'terrazzo' | 'obsidian';
 
 export interface FloorTheme {
   floor: FloorMaterial;
@@ -115,6 +115,11 @@ export interface FloorTheme {
   view: WindowView;
   plants: boolean;
   lounge: boolean;
+  /**
+   * The Mother Tree: a giant glowing tree (the company's brain) in a clearing
+   * in the middle of the desks, with roots to every desk. Missing = off.
+   */
+  motherTree?: boolean;
 }
 
 export interface Floor {
@@ -205,6 +210,12 @@ export interface Agent {
   status: AgentStatus;
   /** What the agent is doing right now, e.g. "Editing src/app.ts". */
   activity: string | null;
+  /**
+   * Reading the company's brain (brand-brain.md or a file in a "brain"
+   * folder): on Mother Tree floors the avatar goes to kneel at the tree.
+   * Missing or null = not praying.
+   */
+  prayer?: { file: string; until: number } | null;
   currentTaskId: ID | null;
   /** A Claude Code session is running for this agent (its terminal can be opened). */
   live: boolean;
@@ -1016,7 +1027,7 @@ export interface MediaCommands {
 // `Commands extends DecorCommands` and the new FloorTheme / Building fields.
 
 export type WallFinish = 'paint' | 'brick' | 'wood' | 'concrete' | 'glass';
-export type LightingPreset = 'daylight' | 'warm' | 'cool' | 'evening' | 'night';
+export type LightingPreset = 'daylight' | 'warm' | 'cool' | 'evening' | 'night' | 'bioluminescent';
 export type WindowView = 'city' | 'park' | 'sea';
 export type FacadeMaterial = 'paint' | 'glass' | 'brick' | 'concrete' | 'wood';
 

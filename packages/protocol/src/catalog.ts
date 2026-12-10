@@ -186,6 +186,7 @@ export const FLOOR_MATERIALS: Array<{ id: FloorMaterial; name: string }> = [
   { id: 'tiles', name: 'White tiles' },
   { id: 'checker', name: 'Checkerboard' },
   { id: 'terrazzo', name: 'Terrazzo' },
+  { id: 'obsidian', name: 'Obsidian' },
 ];
 
 export const WALL_FINISHES: Array<{ id: WallFinish; name: string }> = [
@@ -202,6 +203,7 @@ export const LIGHTING_PRESETS: Array<{ id: LightingPreset; name: string; icon: s
   { id: 'cool', name: 'Cool', icon: '❄️' },
   { id: 'evening', name: 'Evening', icon: '🌆' },
   { id: 'night', name: 'Night', icon: '🌙' },
+  { id: 'bioluminescent', name: 'Bioluminescent', icon: '🍄' },
 ];
 
 export const WINDOW_VIEWS: Array<{ id: WindowView; name: string }> = [
@@ -239,6 +241,10 @@ export const THEME_PRESETS: Array<{ id: string; name: string; blurb: string; the
   {
     id: 'nordic', name: 'Nordic', blurb: 'Birch floors, white walls, daylight.',
     theme: { floor: 'wood_light', wall: 'paint', wallColor: '#ffffff', accentColor: '#12a594', lighting: 'daylight', view: 'sea' },
+  },
+  {
+    id: 'mothertree', name: 'Mother Tree', blurb: 'A glowing alien forest around the company brain.',
+    theme: { floor: 'obsidian', wall: 'paint', wallColor: '#2b2147', accentColor: '#8e4ec6', lighting: 'bioluminescent', view: 'city', motherTree: true },
   },
   {
     id: 'tower', name: 'Glass tower', blurb: 'Terrazzo and floor-to-ceiling glass.',

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Label } from './Label.tsx';
@@ -7,9 +7,12 @@ import type { FloorTheme, Task } from '@agent-hq/protocol';
 import { fixtures, meetingRoom, WALL_HEIGHT, windowSpots, type BalconyFront, type FloorPlan } from './layout.ts';
 import type { Interactable } from './interact.ts';
 import { Backdrop, ceilingColors, StyledFloor, StyledWall, useViewTexture } from './decor/RoomStyle.tsx';
+import { GlowPlant } from './mothertree/Flora.tsx';
 
 const WALL_H = WALL_HEIGHT;
 const CUTAWAY_H = 0.25;
+/** The round opening in the ceiling the Mother Tree grows through. */
+export const ATRIUM_RADIUS = 3.8;
 
 function Glass(props: { from: [number, number]; to: [number, number] }) {
   const [x1, z1] = props.from;
@@ -208,16 +211,39 @@ function BossRoom(props: { plan: FloorPlan; interact: Interactable; cutaway: boo
 function Ceiling({ plan, panel, ceiling }: { plan: FloorPlan; panel: string; ceiling: string }) {
   const w = plan.maxX - plan.minX;
   const d = plan.maxZ - plan.minZ;
+  const cx = plan.minX + w / 2;
+  const cz = plan.minZ + d / 2;
+  // The Mother Tree grows up through a round opening in the ceiling.
+  const tree = plan.tree;
   const panels: Array<[number, number]> = [];
   for (let x = plan.minX + 2; x < plan.maxX - 1; x += 3) {
-    for (let z = plan.minZ + 1.6; z < plan.maxZ - 1; z += 3) panels.push([x, z]);
+    for (let z = plan.minZ + 1.6; z < plan.maxZ - 1; z += 3) {
+      if (tree && Math.hypot(x - tree.center[0], z - tree.center[2]) < ATRIUM_RADIUS + 0.9) continue;
+      panels.push([x, z]);
+    }
   }
+  const geometry = useMemo(() => {
+    if (!tree) return new THREE.PlaneGeometry(w, d);
+    // Local x/y of the rotated plane are world x/z around the ceiling's center.
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2, -d / 2).lineTo(w / 2, -d / 2).lineTo(w / 2, d / 2).lineTo(-w / 2, d / 2).closePath();
+    const hole = new THREE.Path();
+    hole.absarc(tree.center[0] - cx, tree.center[2] - cz, ATRIUM_RADIUS, 0, Math.PI * 2, false);
+    shape.holes.push(hole);
+    return new THREE.ShapeGeometry(shape, 48);
+  }, [w, d, cx, cz, tree]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <group>
-      <mesh position={[plan.minX + w / 2, WALL_H, plan.minZ + d / 2]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[w, d]} />
-        <meshBasicMaterial color={ceiling} />
+      <mesh position={[cx, WALL_H, cz]} rotation={[Math.PI / 2, 0, 0]} geometry={geometry}>
+        <meshBasicMaterial color={ceiling} side={THREE.DoubleSide} />
       </mesh>
+      {tree && (
+        <mesh position={[tree.center[0], WALL_H + 0.15, tree.center[2]]} raycast={() => null}>
+          <cylinderGeometry args={[ATRIUM_RADIUS, ATRIUM_RADIUS, 0.3, 48, 1, true]} />
+          <meshBasicMaterial color={ceiling} side={THREE.DoubleSide} />
+        </mesh>
+      )}
       {panels.map(([x, z]) => (
         <mesh key={`${x},${z}`} position={[x, WALL_H - 0.02, z]} rotation={[Math.PI / 2, 0, 0]}>
           <planeGeometry args={[1.2, 0.6]} />
@@ -310,7 +336,10 @@ export function Room(props: {
       <BossRoom plan={plan} interact={terminal} cutaway={props.cutaway} unread={props.unread ?? 0} />
 
       {theme.lounge && <Lounge position={f.lounge} accent={theme.accentColor} />}
-      {theme.plants && f.plants.map((p, i) => <Plant key={i} position={p.position} scale={p.scale} tall={p.tall} />)}
+      {/* Bioluminescent lighting (the Mother Tree theme) grows glowing alien plants instead. */}
+      {theme.plants && f.plants.map((p, i) => (theme.lighting === 'bioluminescent'
+        ? <GlowPlant key={i} position={p.position} scale={p.scale} tall={p.tall} />
+        : <Plant key={i} position={p.position} scale={p.scale} tall={p.tall} />))}
     </group>
   );
 }

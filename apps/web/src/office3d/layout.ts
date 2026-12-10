@@ -25,25 +25,45 @@ export interface FloorPlan extends Rect {
   slots: Slot[];
   center: Vec3;
   boss: Rect;
+  /** The Mother Tree's clearing in the middle of the desks; null when the floor has no tree. */
+  tree: Clearing | null;
+}
+
+/** The open space around the Mother Tree. */
+export interface Clearing {
+  /** Where the trunk stands. */
+  center: Vec3;
+  /** Free radius on the floor (roots, kneeling spot) before the nearest desk pod. */
+  radius: number;
+  /** Where an agent kneels to pray: in front of the trunk, facing it. */
+  kneel: Vec3;
 }
 
 const POD_SPACING_X = 4;
 const ROW_SPACING_Z = 3.2;
 const PODS_PER_ROW = 3;
 const BOSS_ROOM_WIDTH = 6;
+/** Extra width between the two halves of the desk pods when the Mother Tree stands between them. */
+const CLEARING_WIDTH = 8;
+/** With the tree, up to two pods on each side of it. */
+const PODS_PER_ROW_TREE = 4;
 export const WALL_HEIGHT = 3;
 
-export function floorPlan(capacity: number): FloorPlan {
+export function floorPlan(capacity: number, tree = false): FloorPlan {
   const pods = Math.max(1, Math.ceil(capacity / 2));
-  const cols = Math.min(PODS_PER_ROW, pods);
+  // With the tree there's always a column on each side of the clearing.
+  const cols = tree ? Math.max(2, Math.min(PODS_PER_ROW_TREE, pods)) : Math.min(PODS_PER_ROW, pods);
   const rows = Math.ceil(pods / cols);
+  // The clearing splits the columns into two halves.
+  const half = Math.ceil(cols / 2);
+  const colX = (col: number) => col * POD_SPACING_X + (tree && col >= half ? CLEARING_WIDTH : 0);
 
   const slots: Slot[] = [];
   for (let i = 0; i < capacity; i++) {
     const pod = Math.floor(i / 2);
     const col = pod % cols;
     const row = Math.floor(pod / cols);
-    const cx = col * POD_SPACING_X;
+    const cx = colX(col);
     const cz = row * ROW_SPACING_Z;
     const left = i % 2 === 0;
     // Left desk: agent sits at -x and faces +x (rotation -90°); right mirrors it.
@@ -54,9 +74,17 @@ export function floorPlan(capacity: number): FloorPlan {
   const marginFront = 7; // lounge area
   const marginBack = 4.5; // room for the whiteboard, elevator and lounge
   const minX = -marginX - 1;
-  const maxX = (cols - 1) * POD_SPACING_X + marginX + 1;
+  const maxX = colX(cols - 1) + marginX + 1;
   const minZ = -marginBack;
   const maxZ = (rows - 1) * ROW_SPACING_Z + marginFront;
+  let clearing: Clearing | null = null;
+  if (tree) {
+    const x = (colX(half - 1) + colX(half)) / 2;
+    const z = ((rows - 1) * ROW_SPACING_Z) / 2 + 1;
+    // From the trunk to the nearest pod's edge (a pod is 2.7 m wide).
+    const radius = (colX(half) - colX(half - 1)) / 2 - 1.45;
+    clearing = { center: [x, 0, z], radius, kneel: [x, 0, z + 2.6] };
+  }
 
   return {
     slots,
@@ -66,6 +94,7 @@ export function floorPlan(capacity: number): FloorPlan {
     maxZ,
     center: [(minX - BOSS_ROOM_WIDTH + maxX) / 2, 0, (minZ + maxZ) / 2],
     boss: { minX: minX - BOSS_ROOM_WIDTH, maxX: minX, minZ, maxZ: minZ + 6 },
+    tree: clearing,
   };
 }
 
@@ -419,6 +448,8 @@ export function colliders(plan: FloorPlan, theme: FloorTheme): Rect[] {
     out.push(box(lx, lz - 0.95, 1.05, 0.45), box(lx, lz + 0.25, 0.5, 0.5), box(lx + 2.2, lz - 1.0, 0.5, 0.35), box(lx - 1.45, lz - 1.1, 0.22, 0.22));
   }
   if (theme.plants) for (const p of f.plants) out.push(box(p.position[0], p.position[2], 0.3 * p.scale, 0.3 * p.scale));
+  // the Mother Tree's trunk
+  if (plan.tree) out.push(box(plan.tree.center[0], plan.tree.center[2], 1.1, 1.1));
   // meeting room: partition with a door, front partition, table and chairs
   const m = meetingRoom(plan);
   out.push({ minX: m.maxX - 0.08, maxX: m.maxX + 0.08, minZ: m.minZ, maxZ: m.door.minZ });

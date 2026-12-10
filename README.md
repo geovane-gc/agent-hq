@@ -72,6 +72,11 @@ into their monitor so you can type straight into their terminal.
   back to the balcony. They can't be fired. Every floor has a balcony, along most of the front wall; in walk mode you
   go out through its sliding glass door. Until the floor's projects define agents it only has empty benches (click
   them for how to add some, and to re-scan).
+- **The Mother Tree**: an optional giant glowing tree, the company's brain, in a clearing in the middle of the desks
+  (Decorate → Room style → Mother Tree, or the *Mother Tree* theme for the whole bioluminescent look). Its roots reach
+  every desk, with pulses of light running along them. When an agent reads `brand-brain.md` or a file in a `brain`
+  folder (with Claude Code's Read tool), its avatar walks to the tree and kneels before it while a beam of light joins
+  them, then walks back to its desk.
 - **Boss computer**: your mail: reports from the crew (reply to keep the conversation going: the agent resumes the same
   Claude Code session) and e-mail with your teammates, with their characters' portraits and a private, persistent
   history. For the owner, also a private shell on the host. Mail is reachable from any agent's monitor and the menu too.
