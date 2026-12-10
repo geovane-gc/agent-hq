@@ -20,13 +20,15 @@ export interface Spot {
   walking: boolean;
 }
 
-const plans = new Map<number, { plan: FloorPlan; meeting: MeetingRoom }>();
-export function floorGeometry(floor: Pick<Floor, 'desks'>) {
-  let g = plans.get(floor.desks);
+const plans = new Map<string, { plan: FloorPlan; meeting: MeetingRoom }>();
+export function floorGeometry(floor: Pick<Floor, 'desks' | 'theme'>) {
+  const tree = !!floor.theme.motherTree;
+  const key = `${floor.desks}:${tree}`;
+  let g = plans.get(key);
   if (!g) {
-    const plan = floorPlan(floor.desks);
+    const plan = floorPlan(floor.desks, tree);
     g = { plan, meeting: meetingRoom(plan) };
-    plans.set(floor.desks, g);
+    plans.set(key, g);
   }
   return g;
 }

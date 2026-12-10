@@ -14,6 +14,8 @@ import { SceneLighting } from './decor/lighting.tsx';
 import { decorColliders } from './decor/placement.ts';
 import { balconyColliders, balconyLayout, colliders, fixtures, floorPlan, meetingRoom, toWorld, type FloorPlan, type Rect, type Vec3 } from './layout.ts';
 import { MeetingRoom } from './MeetingRoom.tsx';
+import { TreeBloom } from './mothertree/Bloom.tsx';
+import { MotherTree } from './mothertree/MotherTree.tsx';
 import { Players } from './Players.tsx';
 import { Room } from './Room.tsx';
 import { easelPlacement, whiteboardCollider, WhiteboardStand } from './WhiteboardStand.tsx';
@@ -121,7 +123,7 @@ export function OfficeScene(props: {
   decorating?: boolean;
 }) {
   const { world, floor } = props;
-  const plan = useMemo(() => floorPlan(floor.desks), [floor.desks]);
+  const plan = useMemo(() => floorPlan(floor.desks, !!floor.theme.motherTree), [floor.desks, floor.theme.motherTree]);
   const fx = useMemo(() => fixtures(plan), [plan]);
   const decor = useMemo(() => world.decor.filter((d) => d.floorId === floor.id), [world.decor, floor.id]);
   const meeting = useMemo(() => meetingRoom(plan), [plan]);
@@ -245,6 +247,8 @@ export function OfficeScene(props: {
             onEmpty={props.onEmptyBalcony}
           />
           <DecorLayer floor={floor} plan={plan} items={decor} decorating={!!props.decorating} />
+          {/* Its own Suspense: the office shows while the tree's model loads. */}
+          {plan.tree && <Suspense fallback={null}><MotherTree clearing={plan.tree} /></Suspense>}
           {plan.slots.map((slot) => {
             const agent = agents[slot.index] ?? null;
             return (
@@ -281,6 +285,7 @@ export function OfficeScene(props: {
           lockRef={lockRef}
           onMove={(position, rotation) => client.request('presence', { floorId: floor.id, mode: 'walk', position, rotation }).catch(() => {})}
         />
+        {plan.tree && <TreeBloom firstPerson={props.mode === 'first'} />}
       </Canvas>
       </LabelScale.Provider>
       </HtmlLayer.Provider>

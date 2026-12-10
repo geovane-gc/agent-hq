@@ -189,6 +189,9 @@ function RoomTab({ floor }: { floor: Floor }) {
         <div className="row decor-toggles">
           <label className="check"><input type="checkbox" checked={t.plants} onChange={(e) => apply({ plants: e.target.checked }, 'Corner plants')} /> Corner plants</label>
           <label className="check"><input type="checkbox" checked={t.lounge} onChange={(e) => apply({ lounge: e.target.checked }, 'Lounge')} /> Lounge</label>
+          <label className="check" title="A giant glowing tree, the company's brain, in a clearing in the middle of the desks">
+            <input type="checkbox" checked={!!t.motherTree} onChange={(e) => apply({ motherTree: e.target.checked }, 'Mother Tree')} /> Mother Tree
+          </label>
         </div>
       </section>
     </div>

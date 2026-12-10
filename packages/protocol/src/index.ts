@@ -115,6 +115,11 @@ export interface FloorTheme {
   view: WindowView;
   plants: boolean;
   lounge: boolean;
+  /**
+   * The Mother Tree: a giant glowing tree (the company's brain) in a clearing
+   * in the middle of the desks, with roots to every desk. Missing = off.
+   */
+  motherTree?: boolean;
 }
 
 export interface Floor {
