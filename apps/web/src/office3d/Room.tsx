@@ -7,6 +7,7 @@ import type { FloorTheme, Task } from '@agent-hq/protocol';
 import { fixtures, meetingRoom, WALL_HEIGHT, windowSpots, type BalconyFront, type FloorPlan } from './layout.ts';
 import type { Interactable } from './interact.ts';
 import { Backdrop, ceilingColors, StyledFloor, StyledWall, useViewTexture } from './decor/RoomStyle.tsx';
+import { GlowPlant } from './mothertree/Flora.tsx';
 
 const WALL_H = WALL_HEIGHT;
 const CUTAWAY_H = 0.25;
@@ -335,7 +336,10 @@ export function Room(props: {
       <BossRoom plan={plan} interact={terminal} cutaway={props.cutaway} unread={props.unread ?? 0} />
 
       {theme.lounge && <Lounge position={f.lounge} accent={theme.accentColor} />}
-      {theme.plants && f.plants.map((p, i) => <Plant key={i} position={p.position} scale={p.scale} tall={p.tall} />)}
+      {/* Bioluminescent lighting (the Mother Tree theme) grows glowing alien plants instead. */}
+      {theme.plants && f.plants.map((p, i) => (theme.lighting === 'bioluminescent'
+        ? <GlowPlant key={i} position={p.position} scale={p.scale} tall={p.tall} />
+        : <Plant key={i} position={p.position} scale={p.scale} tall={p.tall} />))}
     </group>
   );
 }

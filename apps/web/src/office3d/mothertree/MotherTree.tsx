@@ -18,6 +18,8 @@ export const TREE_HEIGHT = 7.2;
 const BREATH = 6.5;
 
 export const TREE_PURPLE = new THREE.Color('#a855ff');
+/** The leaves' glow: pinker than the light, because it's multiplied by the (bluish purple) texture. */
+const LEAF_GLOW = new THREE.Color('#e27cff');
 const TENDRIL_COLOR = new THREE.Color('#c58cff');
 
 /** 0..1, one slow breath: shared by everything that pulses with the tree. */
@@ -39,7 +41,7 @@ function useTreeModel() {
       const m = (mesh.material as THREE.MeshStandardMaterial).clone();
       // The bright purple of the leaves, veins and root ridges glows; the dark bark barely does.
       m.emissiveMap = m.map;
-      m.emissive = TREE_PURPLE.clone();
+      m.emissive = LEAF_GLOW.clone();
       m.emissiveIntensity = 1;
       m.roughness = Math.max(m.roughness, 0.6);
       mesh.material = m;

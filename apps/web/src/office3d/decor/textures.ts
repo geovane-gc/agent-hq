@@ -124,6 +124,30 @@ export function floorLook(material: FloorMaterial): FloorLook {
         speckle(ctx, 256, 260, ['#c9a98f', '#9aa4ad', '#6e6a66', '#d9c2a8', '#b8c4b0'], [1, 4], 9);
       })), tile: 2, color: '#ffffff', roughness: 0.35,
     };
+    case 'obsidian': return {
+      // Polished dark stone with faint violet and cyan veins (the Mother Tree theme).
+      texture: cached('obsidian', () => canvasTexture(256, 256, (ctx) => {
+        ctx.fillStyle = '#1c1630';
+        ctx.fillRect(0, 0, 256, 256);
+        speckle(ctx, 256, 500, ['#241d3a', '#151026', '#2a2245'], [1, 3], 13);
+        let seed = 29;
+        const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        for (let v = 0; v < 7; v++) {
+          ctx.strokeStyle = v % 3 ? 'rgba(140, 90, 230, 0.35)' : 'rgba(80, 220, 240, 0.3)';
+          ctx.lineWidth = 0.6 + rand() * 1.2;
+          ctx.beginPath();
+          let x = rand() * 256;
+          let y = rand() * 256;
+          ctx.moveTo(x, y);
+          for (let s = 0; s < 6; s++) {
+            x += (rand() - 0.5) * 90;
+            y += (rand() - 0.5) * 90;
+            ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+      })), tile: 3, color: '#ffffff', roughness: 0.3,
+    };
   }
 }
 
@@ -301,7 +325,7 @@ export function viewTexture(view: WindowView, time: TimeOfDay) {
 }
 
 export function timeOfDay(lighting: LightingPreset): TimeOfDay {
-  return lighting === 'night' ? 'night' : lighting === 'evening' ? 'dusk' : lighting === 'warm' ? 'afternoon' : 'day';
+  return lighting === 'night' || lighting === 'bioluminescent' ? 'night' : lighting === 'evening' ? 'dusk' : lighting === 'warm' ? 'afternoon' : 'day';
 }
 
 // ---------------------------------------------------------------- facades

@@ -101,7 +101,7 @@ export interface Building {
 }
 
 /** Options for each of these are listed in catalog.ts. */
-export type FloorMaterial = 'wood' | 'wood_light' | 'wood_dark' | 'herringbone' | 'carpet' | 'carpet_gray' | 'concrete' | 'tiles' | 'checker' | 'terrazzo';
+export type FloorMaterial = 'wood' | 'wood_light' | 'wood_dark' | 'herringbone' | 'carpet' | 'carpet_gray' | 'concrete' | 'tiles' | 'checker' | 'terrazzo' | 'obsidian';
 
 export interface FloorTheme {
   floor: FloorMaterial;
@@ -1027,7 +1027,7 @@ export interface MediaCommands {
 // `Commands extends DecorCommands` and the new FloorTheme / Building fields.
 
 export type WallFinish = 'paint' | 'brick' | 'wood' | 'concrete' | 'glass';
-export type LightingPreset = 'daylight' | 'warm' | 'cool' | 'evening' | 'night';
+export type LightingPreset = 'daylight' | 'warm' | 'cool' | 'evening' | 'night' | 'bioluminescent';
 export type WindowView = 'city' | 'park' | 'sea';
 export type FacadeMaterial = 'paint' | 'glass' | 'brick' | 'concrete' | 'wood';
 

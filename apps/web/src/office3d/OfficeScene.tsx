@@ -16,6 +16,7 @@ import { balconyColliders, balconyLayout, colliders, fixtures, floorPlan, meetin
 import { MeetingRoom } from './MeetingRoom.tsx';
 import { TreeBloom } from './mothertree/Bloom.tsx';
 import { MotherTree } from './mothertree/MotherTree.tsx';
+import { FloraPulse, Mushrooms } from './mothertree/Flora.tsx';
 import { Pilgrim } from './mothertree/Pilgrim.tsx';
 import { Roots } from './mothertree/Roots.tsx';
 import { Players } from './Players.tsx';
@@ -154,6 +155,7 @@ export function OfficeScene(props: {
   const projectIds = new Set(world.projects.filter((p) => p.floorId === floor.id).map((p) => p.id));
   const tasks = world.tasks.filter((t) => projectIds.has(t.projectId));
   const canRecruit = world.agents.length < world.settings.maxAgents;
+  const bioluminescent = floor.theme.lighting === 'bioluminescent';
   const [hover, setHover] = useState<string | null>(null);
   // Agents away from their desks, praying at the Mother Tree (mothertree/Pilgrim.tsx).
   const [away, setAway] = useState<ReadonlySet<ID>>(() => new Set());
@@ -213,7 +215,8 @@ export function OfficeScene(props: {
     <div className="scene">
       <HtmlLayer.Provider value={htmlLayer}>
       <LabelScale.Provider value={props.mode === 'first' ? 0.35 : 1}>
-      <Canvas shadows dpr={[1, 2]} camera={{ fov: props.mode === 'first' ? 70 : 42, near: NEAR[props.mode], far: 200 }} key={props.mode}>
+      {/* The glow costs fill rate: a little lower resolution on high-DPI screens with the Mother Tree or its lighting. */}
+      <Canvas shadows dpr={plan.tree || bioluminescent ? [1, 1.5] : [1, 2]} camera={{ fov: props.mode === 'first' ? 70 : 42, near: NEAR[props.mode], far: 200 }} key={props.mode}>
         <SceneLighting preset={floor.theme.lighting} firstPerson={props.mode === 'first'} plan={plan} span={span} />
         <Suspense fallback={null}>
         <group onClick={onClick} onPointerMove={onPointerMove} onPointerOut={() => { document.body.style.cursor = ''; setHover(null); }}>
@@ -262,6 +265,8 @@ export function OfficeScene(props: {
           {/* Its own Suspense: the office shows while the tree's model loads. */}
           {plan.tree && <Suspense fallback={null}><MotherTree clearing={plan.tree} /></Suspense>}
           {/* A root to every desk; staffed desks' roots glow brighter. */}
+          {bioluminescent && <FloraPulse />}
+          {plan.tree && bioluminescent && <Mushrooms clearing={plan.tree} />}
           {plan.tree && <Roots clearing={plan.tree} slots={plan.slots} staffed={plan.slots.map((s) => !!agents[s.index] && agents[s.index].status !== 'offline')} />}
           {/* Agents reading the brain walk to the tree and kneel there. */}
           {plan.tree && plan.slots.map((slot) => {
@@ -305,7 +310,7 @@ export function OfficeScene(props: {
           lockRef={lockRef}
           onMove={(position, rotation) => client.request('presence', { floorId: floor.id, mode: 'walk', position, rotation }).catch(() => {})}
         />
-        {plan.tree && <TreeBloom firstPerson={props.mode === 'first'} />}
+        {(plan.tree || bioluminescent) && <TreeBloom firstPerson={props.mode === 'first'} />}
       </Canvas>
       </LabelScale.Provider>
       </HtmlLayer.Provider>
