@@ -16,6 +16,7 @@ import { balconyColliders, balconyLayout, colliders, fixtures, floorPlan, meetin
 import { MeetingRoom } from './MeetingRoom.tsx';
 import { TreeBloom } from './mothertree/Bloom.tsx';
 import { MotherTree } from './mothertree/MotherTree.tsx';
+import { Roots } from './mothertree/Roots.tsx';
 import { Players } from './Players.tsx';
 import { Room } from './Room.tsx';
 import { easelPlacement, whiteboardCollider, WhiteboardStand } from './WhiteboardStand.tsx';
@@ -249,6 +250,8 @@ export function OfficeScene(props: {
           <DecorLayer floor={floor} plan={plan} items={decor} decorating={!!props.decorating} />
           {/* Its own Suspense: the office shows while the tree's model loads. */}
           {plan.tree && <Suspense fallback={null}><MotherTree clearing={plan.tree} /></Suspense>}
+          {/* A root to every desk; staffed desks' roots glow brighter. */}
+          {plan.tree && <Roots clearing={plan.tree} slots={plan.slots} staffed={plan.slots.map((s) => !!agents[s.index] && agents[s.index].status !== 'offline')} />}
           {plan.slots.map((slot) => {
             const agent = agents[slot.index] ?? null;
             return (
