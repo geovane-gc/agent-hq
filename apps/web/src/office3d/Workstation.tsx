@@ -99,6 +99,8 @@ export function Workstation(props: {
   canRecruit: boolean;
   /** Desk upgrades (decorate mode); null = the basic desk. */
   deskStyle?: DeskStyle | null;
+  /** The agent is away from the desk (praying at the Mother Tree): the chair stays empty. */
+  away?: boolean;
   onSelect: () => void;
   onRecruit: () => void;
 }) {
@@ -113,7 +115,7 @@ export function Workstation(props: {
   return (
     <group position={props.position} rotation={[0, props.rotation, 0]} userData={{ interact }}>
       <DeskSet style={props.deskStyle ?? null} accent={props.accent} upholstery={agent ? agent.appearance.shirt : '#5b6170'} screen={screenReplace} />
-      {agent && agent.status !== 'offline' && (
+      {agent && agent.status !== 'offline' && !props.away && (
         <group position={[0, 0, 0.08]}>
           <Character appearance={agent.appearance} clip={CLIPS[agent.status]} phase={hash01(agent.id)} />
         </group>

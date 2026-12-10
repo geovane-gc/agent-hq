@@ -210,6 +210,12 @@ export interface Agent {
   status: AgentStatus;
   /** What the agent is doing right now, e.g. "Editing src/app.ts". */
   activity: string | null;
+  /**
+   * Reading the company's brain (brand-brain.md or a file in a "brain"
+   * folder): on Mother Tree floors the avatar goes to kneel at the tree.
+   * Missing or null = not praying.
+   */
+  prayer?: { file: string; until: number } | null;
   currentTaskId: ID | null;
   /** A Claude Code session is running for this agent (its terminal can be opened). */
   live: boolean;

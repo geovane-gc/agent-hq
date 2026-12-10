@@ -75,6 +75,8 @@ const normalize: { [K in Kind]?: (e: any) => EntityKinds[K] } = {
     live: false,
     appearance: { skin: '#e0ac69', hair: '#3b2a1a', shirt: PALETTE[0], hairStyle: 'short' },
     ...a,
+    // A prayer at the Mother Tree never outlives the server that timed it.
+    prayer: null,
   }),
 };
 

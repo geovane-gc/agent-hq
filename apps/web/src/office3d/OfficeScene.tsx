@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -16,6 +16,7 @@ import { balconyColliders, balconyLayout, colliders, fixtures, floorPlan, meetin
 import { MeetingRoom } from './MeetingRoom.tsx';
 import { TreeBloom } from './mothertree/Bloom.tsx';
 import { MotherTree } from './mothertree/MotherTree.tsx';
+import { Pilgrim } from './mothertree/Pilgrim.tsx';
 import { Roots } from './mothertree/Roots.tsx';
 import { Players } from './Players.tsx';
 import { Room } from './Room.tsx';
@@ -154,6 +155,16 @@ export function OfficeScene(props: {
   const tasks = world.tasks.filter((t) => projectIds.has(t.projectId));
   const canRecruit = world.agents.length < world.settings.maxAgents;
   const [hover, setHover] = useState<string | null>(null);
+  // Agents away from their desks, praying at the Mother Tree (mothertree/Pilgrim.tsx).
+  const [away, setAway] = useState<ReadonlySet<ID>>(() => new Set());
+  const onAway = useCallback((id: ID, gone: boolean) => {
+    setAway((s) => {
+      if (s.has(id) === gone) return s;
+      const next = new Set(s);
+      if (gone) next.add(id); else next.delete(id);
+      return next;
+    });
+  }, []);
   const [locked, setLocked] = useState(false);
   const lockRef = useRef<(() => void) | null>(null);
   const htmlLayer = useRef<HTMLDivElement>(null);
@@ -252,6 +263,11 @@ export function OfficeScene(props: {
           {plan.tree && <Suspense fallback={null}><MotherTree clearing={plan.tree} /></Suspense>}
           {/* A root to every desk; staffed desks' roots glow brighter. */}
           {plan.tree && <Roots clearing={plan.tree} slots={plan.slots} staffed={plan.slots.map((s) => !!agents[s.index] && agents[s.index].status !== 'offline')} />}
+          {/* Agents reading the brain walk to the tree and kneel there. */}
+          {plan.tree && plan.slots.map((slot) => {
+            const agent = agents[slot.index];
+            return agent ? <Pilgrim key={agent.id} agent={agent} slot={slot} clearing={plan.tree!} onAway={onAway} /> : null;
+          })}
           {plan.slots.map((slot) => {
             const agent = agents[slot.index] ?? null;
             return (
@@ -266,6 +282,7 @@ export function OfficeScene(props: {
                 gamification={world.settings.gamification}
                 canRecruit={canRecruit}
                 deskStyle={agent ? world.desks.find((d) => d.agentId === agent.id)?.style ?? null : null}
+                away={!!agent && away.has(agent.id)}
                 onSelect={() => agent && props.onOpenAgent(agent.id)}
                 onRecruit={props.onRecruit}
               />

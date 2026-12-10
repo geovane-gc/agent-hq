@@ -67,7 +67,40 @@ export function Model(props: {
   );
 }
 
-export type CharacterClip = 'Stand' | 'Walk' | 'SitIdle' | 'SitType' | 'SitWave' | 'SitError';
+export type CharacterClip = 'Stand' | 'Walk' | 'SitIdle' | 'SitType' | 'SitWave' | 'SitError' | 'Kneel';
+
+const quat = (axis: THREE.Vector3, angle: number) => new THREE.Quaternion().setFromAxisAngle(axis, angle).toArray();
+const X = new THREE.Vector3(1, 0, 0);
+const kneelClips = new WeakMap<THREE.AnimationClip[], THREE.AnimationClip>();
+
+/**
+ * Kneeling, praying at the Mother Tree. The Blender model has no such clip, so
+ * it's built from the others: thighs straight down (as standing), knees bent
+ * 90 degrees (as sitting) so the shins lie on the floor behind, hips at sitting
+ * height, the back leaning a little forward, the head bowed and the hands
+ * resting in front (the arms of the sitting idle clip).
+ */
+function kneelClip(animations: THREE.AnimationClip[]) {
+  let clip = kneelClips.get(animations);
+  if (clip) return clip;
+  const sit = THREE.AnimationClip.findByName(animations, 'SitIdle');
+  const stand = THREE.AnimationClip.findByName(animations, 'Stand');
+  if (!sit || !stand) return null;
+  clip = sit.clone();
+  clip.name = 'Kneel';
+  const fixed = (track: THREE.KeyframeTrack, value: number[]) => {
+    for (let i = 0; i < track.times.length; i++) track.values.set(value, i * value.length);
+  };
+  for (const track of clip.tracks) {
+    const [bone, property] = track.name.split('.');
+    if (bone === 'Hips' && property === 'position') fixed(track, [0, 0.5, 0]);
+    else if (bone.startsWith('Thigh') && property === 'quaternion') fixed(track, Array.from(stand.tracks.find((t) => t.name === track.name)!.values.slice(0, 4)));
+    else if (bone === 'Spine' && property === 'quaternion') fixed(track, quat(X, -0.16));
+    else if (bone === 'Head' && property === 'quaternion') fixed(track, quat(X, -0.42));
+  }
+  kneelClips.set(animations, clip);
+  return clip;
+}
 
 const HAIR_NODES = { short: 'Hair_Short', long: 'Hair_Long', bun: 'Hair_Bun' } as const;
 
@@ -122,7 +155,7 @@ export function Character(props: { appearance: Appearance; clip: CharacterClip; 
   useEffect(() => () => { mixer.stopAllAction(); }, [mixer]);
 
   useEffect(() => {
-    const source = THREE.AnimationClip.findByName(animations, clip);
+    const source = clip === 'Kneel' ? kneelClip(animations) : THREE.AnimationClip.findByName(animations, clip);
     if (!source) return;
     const action = mixer.clipAction(source);
     action.reset();
