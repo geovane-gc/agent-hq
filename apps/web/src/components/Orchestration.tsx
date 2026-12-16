@@ -5,6 +5,7 @@ import { run } from '../api.ts';
 import { ago, stamp } from '../format.ts';
 import { Modal } from './Modal.tsx';
 import { AgentPortrait, UserPortrait } from './Portrait.tsx';
+import { ApprovalButtons, WorkflowsTab } from './Workflows.tsx';
 import './orchestration.css';
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -43,6 +44,15 @@ function Message({ message, world, agents, line }: { message: ChannelMessage; wo
       <li className="orch-event handoff">
         <div><strong>{from?.name ?? 'An agent'}</strong> gave the task to <strong>{to?.name ?? 'a teammate'}</strong>: <WithMentions text={message.body} agents={agents} /> {when}</div>
         <Deliveries message={message} world={world} line={line} />
+      </li>
+    );
+  }
+  if (notice?.kind === 'workflow') {
+    const workflowRun = world.workflowRuns.find((r) => r.id === notice.runId);
+    return (
+      <li className={`orch-event workflow ${notice.event}`}>
+        <div>{message.body} {when}</div>
+        {notice.event === 'approval' && workflowRun && <ApprovalButtons world={world} workflowRun={workflowRun} step={notice.step} />}
       </li>
     );
   }
@@ -160,14 +170,16 @@ function Channel({ world, floor }: { world: Snapshot; floor: Floor }) {
   );
 }
 
-/** Orchestration: how the players and agents of a floor work together. Starts with its channel. */
+/** Orchestration: how the players and agents of a floor work together: its channel and its workflows. */
 export function OrchestrationModal({ world, floor, onClose }: { world: Snapshot; floor: Floor; onClose: () => void }) {
+  const [tab, setTab] = useState<'channel' | 'workflows'>('channel');
   return (
     <Modal title="🤝 Orchestration" subtitle={floor.name} onClose={onClose} wide>
       <div className="seg small orch-tabs" role="tablist">
-        <button role="tab" aria-selected className="active">#{world.channels.find((c) => c.floorId === floor.id)?.name ?? 'launch'}</button>
+        <button role="tab" aria-selected={tab === 'channel'} className={tab === 'channel' ? 'active' : ''} onClick={() => setTab('channel')}>#{world.channels.find((c) => c.floorId === floor.id)?.name ?? 'launch'}</button>
+        <button role="tab" aria-selected={tab === 'workflows'} className={tab === 'workflows' ? 'active' : ''} onClick={() => setTab('workflows')}>Workflows</button>
       </div>
-      <Channel world={world} floor={floor} />
+      {tab === 'channel' ? <Channel world={world} floor={floor} /> : <WorkflowsTab world={world} floor={floor} />}
     </Modal>
   );
 }

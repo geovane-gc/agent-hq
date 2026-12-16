@@ -44,3 +44,36 @@
   .orch-team { border-left: none; padding-left: 0; flex-direction: row; flex-wrap: wrap; }
   .orch-agent { width: auto; }
 }
+
+/* Workflows (Workflows.tsx) */
+.orch-event.workflow { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: var(--radius); padding: 6px 12px; }
+.orch-event.workflow.approval { background: color-mix(in srgb, var(--waiting) 14%, var(--surface)); border-color: color-mix(in srgb, var(--waiting) 45%, var(--border)); }
+.orch-event.workflow.stopped { border-color: color-mix(in srgb, var(--error) 35%, var(--border)); }
+.wf-gate { display: inline-flex; gap: 6px; margin-top: 4px; }
+.wf-list { display: flex; flex-direction: column; gap: 10px; height: min(64vh, 620px); min-height: 360px; overflow-y: auto; padding-right: 4px; }
+.wf-intro { flex: 1; min-width: 220px; }
+.wf-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.wf-card header { display: flex; align-items: center; gap: 8px; }
+.wf-title { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.wf-steps, .wf-edit-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.wf-step { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.wf-n { flex: none; width: 18px; text-align: right; font-size: 11px; color: var(--muted); }
+.wf-ok { flex: none; width: 24px; height: 24px; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: color-mix(in srgb, var(--waiting) 30%, var(--surface)); border: 1px solid color-mix(in srgb, var(--waiting) 55%, var(--border)); border-radius: 6px; }
+.wf-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wf-what span { overflow-wrap: anywhere; color: var(--text-2); }
+.wf-chip { flex: none; font-size: 11px; font-weight: 600; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); }
+.wf-chip.working { background: color-mix(in srgb, var(--working) 16%, var(--surface)); border-color: color-mix(in srgb, var(--working) 40%, transparent); }
+.wf-chip.waiting { background: color-mix(in srgb, var(--waiting) 22%, var(--surface)); border-color: color-mix(in srgb, var(--waiting) 55%, transparent); }
+.wf-chip.done { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.wf-last { margin: 0; font-size: 12px; color: var(--muted); }
+.wf-last.stopped { color: var(--error); }
+.wf-editor { display: flex; flex-direction: column; gap: 10px; max-height: min(64vh, 620px); min-height: 360px; overflow-y: auto; padding-right: 4px; }
+.wf-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.wf-row > .field { flex: 1; min-width: 140px; }
+.wf-edit-step { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); }
+.wf-edit-step .wf-n { padding-top: 9px; }
+.wf-edit-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.wf-edit-fields .wf-row { flex-wrap: nowrap; align-items: center; }
+.wf-edit-fields select { width: 150px; flex: none; }
+.wf-approval-label { width: 150px; flex: none; padding: 0 10px; }
+.wf-edit-actions { display: flex; gap: 2px; }

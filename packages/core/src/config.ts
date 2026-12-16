@@ -15,11 +15,24 @@ export interface Config {
   port: number;
   dev: boolean;
   ownerToken: string;
+  /** Now in ms: the schedules of workflows follow it. `AGENT_HQ_CLOCK_FILE` (tests) names a file whose number replaces the real time. */
+  now: () => number;
 }
 
 function argValue(argv: string[], name: string): string | undefined {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
+}
+
+function clock(file: string | undefined): () => number {
+  if (!file) return Date.now;
+  return () => {
+    try {
+      return Number(readFileSync(file, 'utf8')) || Date.now();
+    } catch {
+      return Date.now();
+    }
+  };
 }
 
 export function loadConfig(argv = process.argv.slice(2)): Config {
@@ -46,5 +59,6 @@ export function loadConfig(argv = process.argv.slice(2)): Config {
     port: Number(argValue(argv, '--port') ?? process.env.AGENT_HQ_PORT ?? 4317),
     dev: argv.includes('--dev'),
     ownerToken,
+    now: clock(process.env.AGENT_HQ_CLOCK_FILE),
   };
 }

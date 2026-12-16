@@ -37,6 +37,7 @@ import type { Decor } from './decor.ts';
 import type { Economy } from './economy.ts';
 import { hasCommits, initRepo, originUrl, type HandoffResult } from './git.ts';
 import { handoffPrompt } from './handoff.ts';
+import { Workflows } from './workflows.ts';
 import { createGithubRepo, githubStatus, isRepoRoot, requireGithubOrigin } from './github.ts';
 import { Mailbox } from './mailbox.ts';
 import { isPlayerMailCommand, PlayerMailbox } from './player-mail.ts';
@@ -144,6 +145,8 @@ export class Orchestrator {
   private readonly playerMail: PlayerMailbox;
   /** Floor channels (see channels.ts). */
   private readonly channels: Channels;
+  /** Floor workflows (see workflows.ts). */
+  private readonly workflows: Workflows;
   /** The channel prompt each agent is answering right now. */
   private readonly channelTurns = new Map<ID, { messageId: ID; channelId: ID }>();
   /** Repo agents walking between the balcony and a hot desk. */
@@ -169,6 +172,16 @@ export class Orchestrator {
     this.terminal = terminal;
     this.mailbox = new Mailbox(db);
     this.channels = new Channels(db, store);
+    this.workflows = new Workflows(db, store, this.channels, {
+      assertCanRun: (agent, userId) => {
+        const user = this.store.require('user', userId);
+        this.assertCanAssign(agent, userId, { kind: 'user', user });
+      },
+      assign: (userId, { projectId, title, description, agentId }) => {
+        const user = this.store.require('user', userId);
+        return this.handlers.create_task({ projectId, title, description, assigneeId: agentId }, user, { kind: 'user', user }) as Task;
+      },
+    }, config.now);
     this.playerMail = new PlayerMailbox(db, () => this.store.all('user'), (userId, event) => this.userEvents.emit('event', userId, event));
     this.media = new MediaHub(store, db, (userId, event) => this.userEvents.emit('event', userId, event));
   }
@@ -234,6 +247,7 @@ export class Orchestrator {
     }, ACCOUNT_REFRESH_MS);
     this.accountTimer.unref();
     this.dispatch();
+    this.workflows.start();
     // Pick up agents added to (or removed from) the repositories meanwhile.
     for (const project of this.store.all('project')) {
       this.syncRepoAgents(project, localRunner).catch((err) => console.warn(`Could not read the agents of ${project.name}: ${err.message}`));
@@ -244,6 +258,7 @@ export class Orchestrator {
     for (const timer of this.walks.values()) clearTimeout(timer);
     this.terminal.dispose();
     if (this.accountTimer) clearInterval(this.accountTimer);
+    this.workflows.stop();
     for (const login of this.logins.values()) login.session.close().catch(() => {});
     this.logins.clear();
     return Promise.all([...this.sessions.keys()].map((id) => this.endSession(id))).then(() => {});
@@ -357,6 +372,8 @@ export class Orchestrator {
       desks: this.decor?.deskSetups() ?? [],
       channels: this.channels.all(),
       channelMessages: actor.kind === 'user' ? this.channels.recent() : [],
+      workflows: this.workflows.all(),
+      workflowRuns: this.workflows.runs(),
     };
   }
 
@@ -924,6 +941,16 @@ export class Orchestrator {
       this.drainChannels();
       return message;
     },
+
+    // ---- workflows
+    create_workflow: ({ floorId, workflow }, user) => this.workflows.create(floorId, workflow, user),
+    update_workflow: ({ id, workflow }, user) => this.workflows.update(id, workflow, user),
+    remove_workflow: ({ id }, user) => {
+      this.workflows.remove(id, user);
+      return null;
+    },
+    run_workflow: ({ id }, user) => this.workflows.run(id, user),
+    resolve_workflow_approval: ({ runId, step, decision }, user) => this.workflows.resolve(runId, step, decision, user),
 
     agent_terminal_open: async ({ agentId, cols, rows }, user) => {
       // A session being (re)started, e.g. after an account switch or a takeover: wait for it.
