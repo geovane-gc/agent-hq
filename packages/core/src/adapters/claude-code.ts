@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { ClaudeCodeTuiSession, loadNodePty } from './claude-code-tui.ts';
 import { cleanEnv } from './env.ts';
+import { classifyFailure } from './failure.ts';
 import type {
   AdapterHealth,
   AgentAdapter,
@@ -238,11 +239,14 @@ class ClaudeCodeSession implements AgentSession {
         const interrupted = this.interrupted;
         this.interrupted = false;
         const ok = msg.subtype === 'success' && !msg.is_error;
+        const error = ok || interrupted ? null : String(msg.result ?? msg.subtype);
+        const failure = error ? classifyFailure(error) : undefined;
         this.onEvent({
           type: 'turn_end',
           ok,
           interrupted,
-          error: ok || interrupted ? null : String(msg.result ?? msg.subtype),
+          error,
+          ...(failure ? { failure } : {}),
           usage: {
             inputTokens: Number(u.input_tokens ?? 0),
             outputTokens: Number(u.output_tokens ?? 0),

@@ -5,6 +5,7 @@ import { run } from '../api.ts';
 import { ago, stamp } from '../format.ts';
 import { Modal } from './Modal.tsx';
 import { AgentPortrait, UserPortrait } from './Portrait.tsx';
+import { AgentsTab } from './Agents.tsx';
 import { ApprovalButtons, WorkflowsTab } from './Workflows.tsx';
 import './orchestration.css';
 
@@ -56,6 +57,7 @@ function Message({ message, world, agents, line }: { message: ChannelMessage; wo
       </li>
     );
   }
+  if (notice?.kind === 'backup') return <li className="orch-event backup">⚡ {message.body} {when}</li>;
   if (author.kind === 'system') return <li className="orch-event system">{message.body} {when}</li>;
   const agent = author.kind === 'agent' ? world.agents.find((a) => a.id === author.id) : undefined;
   const user = author.kind === 'user' ? world.users.find((u) => u.id === author.id) : undefined;
@@ -172,14 +174,15 @@ function Channel({ world, floor }: { world: Snapshot; floor: Floor }) {
 
 /** Orchestration: how the players and agents of a floor work together: its channel and its workflows. */
 export function OrchestrationModal({ world, floor, onClose }: { world: Snapshot; floor: Floor; onClose: () => void }) {
-  const [tab, setTab] = useState<'channel' | 'workflows'>('channel');
+  const [tab, setTab] = useState<'channel' | 'workflows' | 'agents'>('channel');
   return (
     <Modal title="🤝 Orchestration" subtitle={floor.name} onClose={onClose} wide>
       <div className="seg small orch-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'channel'} className={tab === 'channel' ? 'active' : ''} onClick={() => setTab('channel')}>#{world.channels.find((c) => c.floorId === floor.id)?.name ?? 'launch'}</button>
         <button role="tab" aria-selected={tab === 'workflows'} className={tab === 'workflows' ? 'active' : ''} onClick={() => setTab('workflows')}>Workflows</button>
+        <button role="tab" aria-selected={tab === 'agents'} className={tab === 'agents' ? 'active' : ''} onClick={() => setTab('agents')}>Agents</button>
       </div>
-      {tab === 'channel' ? <Channel world={world} floor={floor} /> : <WorkflowsTab world={world} floor={floor} />}
+      {tab === 'channel' ? <Channel world={world} floor={floor} /> : tab === 'workflows' ? <WorkflowsTab world={world} floor={floor} /> : <AgentsTab world={world} floor={floor} />}
     </Modal>
   );
 }

@@ -67,8 +67,8 @@
 .pixel-ui .modal { padding: 22px 24px; overflow-x: hidden; }
 
 /* blue title bars */
-.pixel-ui .modal-head { margin: -22px -24px 16px; padding: 0 8px 0 12px; min-height: 30px; align-items: center; background: #2f6f8f; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; border-radius: 6px 6px 0 0; }
-.pixel-ui .modal-head h2 { font-size: 13px; color: #fff; text-shadow: 1px 1px 0 rgb(0 0 0 / 0.4); }
+.pixel-ui .modal-head { margin: -22px -24px 16px; padding: 5px 8px 5px 12px; min-height: 30px; align-items: center; background: #2f6f8f; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; border-radius: 6px 6px 0 0; }
+.pixel-ui .modal-head h2 { line-height: 1.3; font-size: 13px; color: #fff; text-shadow: 1px 1px 0 rgb(0 0 0 / 0.4); }
 .pixel-ui .modal-subtitle { color: #cfe3ec; font-size: 11px; margin-top: 0; }
 .pixel-ui .panel-head { align-items: center; padding: 6px 8px 6px 12px; background: #2f6f8f; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; border-radius: 6px 6px 0 0; color: #fff; }
 .pixel-ui .panel-head h2 { color: #fff; font-size: 13px; text-shadow: 1px 1px 0 rgb(0 0 0 / 0.4); }
@@ -164,3 +164,16 @@
 .pixel-ui kbd { border-radius: 3px; }
 .pixel-ui .msg.user { border-radius: 5px; border: 1px solid #000; }
 .pixel-ui .approval { border-radius: 5px; }
+
+/* ---------- Orchestration → Agents: provider pills and rows on the grey */
+.pixel-ui .ag-row { background: #fff; border: 1px solid #9a9a9a; border-radius: 4px; }
+.pixel-ui .ag-card, .pixel-ui .ag-review { background: #fff; border: 1px solid #9a9a9a; border-radius: 4px; }
+.pixel-ui .ag-pill { border: 1px solid #000; border-radius: 3px; color: #111; background: #fff; }
+.pixel-ui .ag-pill small { color: #333; }
+.pixel-ui .ag-pill.prov-claude-code { background: #f3d2b6; }
+.pixel-ui .ag-pill.prov-codex { background: #d9e2ff; }
+.pixel-ui .ag-pill.prov-openai-compatible { background: #f0e6ff; }
+.pixel-ui .ag-pill.backup { background: #ffd23f; border-style: solid; }
+.pixel-ui .ag-cap { border-color: #9a9a9a; border-radius: 3px; }
+.pixel-ui .ag-prompt input { border-radius: 15px; }
+.pixel-ui .orch-event.backup { background: #ffd23f; border: 1px solid #000; border-radius: 4px; color: #111; }

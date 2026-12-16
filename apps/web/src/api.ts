@@ -64,6 +64,7 @@ function applyEvent(world: Snapshot, e: ServerEvent): Snapshot {
     case 'approval': return { ...world, approvals: upsert(world.approvals, e.approval) };
     case 'approval_resolved': return { ...world, approvals: without(world.approvals, e.id) };
     case 'settings': return { ...world, settings: e.settings };
+    case 'providers': return { ...world, providers: e.providers };
     case 'rate_limits': return e.userId === world.you.id ? { ...world, rateLimits: e.rateLimits } : world;
     case 'user': return { ...world, users: upsert(world.users, e.user), you: e.user.id === world.you.id ? e.user : world.you };
     case 'account': return { ...world, accounts: upsert(world.accounts, e.account) };

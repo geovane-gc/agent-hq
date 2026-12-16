@@ -77,3 +77,51 @@
 .wf-edit-fields select { width: 150px; flex: none; }
 .wf-approval-label { width: 150px; flex: none; padding: 0 10px; }
 .wf-edit-actions { display: flex; gap: 2px; }
+
+/* Providers and the backup model (Agents.tsx) */
+.orch-event.backup { background: color-mix(in srgb, var(--waiting) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--waiting) 45%, var(--border)); border-radius: var(--radius); padding: 6px 12px; }
+.ag-tab { display: flex; flex-direction: column; gap: 10px; height: min(64vh, 620px); min-height: 360px; overflow-y: auto; padding-right: 4px; }
+.ag-roster { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.ag-row { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; }
+.ag-who { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.ag-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-status { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.ag-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); white-space: nowrap; }
+.ag-pill small { font-weight: 500; font-size: 11px; color: var(--text-2); }
+.ag-pill.prov-claude-code { background: color-mix(in srgb, #e8a56b 30%, var(--surface)); }
+.ag-pill.prov-codex { background: color-mix(in srgb, #6b8cff 26%, var(--surface)); }
+.ag-pill.prov-openai-compatible { background: color-mix(in srgb, #a77bff 26%, var(--surface)); }
+.ag-pill.backup { border-style: dashed; border-color: color-mix(in srgb, var(--waiting) 70%, var(--border)); }
+.ag-state { font-size: 11px; color: var(--muted); }
+.ag-state.working, .ag-state.awaiting_approval { color: var(--working); }
+.ag-state.error { color: var(--error); }
+.ag-change { flex: none; width: 150px; }
+.ag-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ag-backup-main { display: flex !important; flex-direction: row !important; align-items: center; gap: 12px; cursor: pointer; font-weight: 400 !important; }
+.ag-backup-main > span { flex: 1; display: flex; flex-direction: column; }
+.ag-backup-main small { color: var(--muted); font-size: 12px; }
+.ag-backup-pick { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; font-size: 13px; }
+.ag-backup-pick select { width: 190px; }
+.ag-create { display: flex; flex-direction: column; gap: 8px; }
+.ag-prompt { display: flex; gap: 8px; align-items: center; }
+.ag-prompt input { flex: 1; min-width: 0; border-radius: 999px; padding-left: 14px; }
+.ag-review { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.ag-review label, .ag-endpoint label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ag-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.ag-providers summary { cursor: pointer; }
+.ag-providers ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ag-providers li { border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ag-prov-head { display: flex; align-items: center; gap: 8px; }
+.ag-ready { font-size: 12px; color: var(--muted); }
+.ag-ready.ok { color: var(--working); }
+.ag-ready.no { color: var(--error); }
+.ag-caps { display: flex; flex-wrap: wrap; gap: 6px; }
+.ag-cap { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.ag-cap.on { background: color-mix(in srgb, var(--working) 14%, var(--surface)); }
+.ag-cap.off { color: var(--muted); text-decoration: line-through; }
+.ag-endpoint { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 760px) {
+  .ag-row { flex-wrap: wrap; }
+  .ag-grid { grid-template-columns: 1fr; }
+}

@@ -37,7 +37,8 @@
 //   FAKE_CLAUDE_VERSION        what --version prints (default "2.1.0 (Claude Code)")
 //   FAKE_CLAUDE_DEFAULT_DIR    config dir used when CLAUDE_CONFIG_DIR is unset
 //
-// Per-prompt directives (anywhere in a prompt): fake:tool=<Tool>, fake:input=<URL-encoded JSON tool input>, fake:slow=<ms>, fake:exit=<code>.
+// Per-prompt directives (anywhere in a prompt): fake:tool=<Tool>, fake:input=<URL-encoded JSON tool input>, fake:slow=<ms>, fake:exit=<code>,
+// fake:reply=<URL-encoded text> (answer with exactly this), fake:claudelimit (answer that the plan's limit was reached, as an error).
 
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -127,7 +128,7 @@ const OPTIONS = {
   '--strict-mcp-config': 0, '--ide': 0, '--replay-user-messages': 0,
   '--settings': 1, '--append-system-prompt': 1, '--system-prompt': 1, '--permission-mode': 1, '--agent': 1,
   '--model': 1, '--fallback-model': 1, '--session-id': 1, '--input-format': 1, '--output-format': 1,
-  '--permission-prompt-tool': 1, '--max-turns': 1, '--agents': 1, '--setting-sources': 1,
+  '--permission-prompt-tool': 1, '--max-turns': 1, '--agents': 1, '--setting-sources': 1, '--tools': '*', '--no-session-persistence': 0,
   '--resume': '?', '-r': '?',
   '--mcp-config': '*', '--add-dir': '*', '--allowedTools': '*', '--allowed-tools': '*', '--disallowedTools': '*', '--disallowed-tools': '*',
 };
@@ -569,6 +570,9 @@ class Brain {
 
   reply(prompt, tool, result) {
     if (this.opts.requireLogin && !this.loggedIn) return 'Not logged in · Please run /login';
+    const exact = /fake:reply=([^\s]+)/.exec(prompt);
+    if (exact) return decodeURIComponent(exact[1]);
+    if (/fake:claudelimit/.test(prompt)) return '5-hour limit reached ∙ resets 3pm';
     const template = env.FAKE_CLAUDE_REPLY
       || `Hi! I'm a fake Claude Code${this.agent ? ` running as ${this.agent}` : ''}. You said: "{prompt}"${tool ? (result?.ok ? ' I used {tool}: {result}' : ' {tool} failed: {result}') : ''}`;
     return template
@@ -1011,7 +1015,7 @@ async function headless(opts, positionals) {
     emit({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: rl.five_hour.used_percentage / 100, resetsAt: rl.five_hour.resets_at }, seven_day: { utilization: rl.seven_day.used_percentage / 100, resetsAt: rl.seven_day.resets_at } } } });
     const loginError = brain.opts.requireLogin && !brain.loggedIn;
     const final = {
-      type: 'result', subtype: 'success', is_error: loginError, duration_ms: Date.now() - started, duration_api_ms: plan.delay,
+      type: 'result', subtype: 'success', is_error: loginError || /fake:claudelimit/.test(prompt), duration_ms: Date.now() - started, duration_api_ms: plan.delay,
       num_turns: brain.turn, result: text, session_id: brain.sessionId, total_cost_usd: brain.usage.cost, usage, permission_denials: denials, uuid: randomUUID(),
     };
     emit(final);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { Agent, Appearance, Building, BuildingKind, Commands, FacadeMaterial, Floor, ID, PermissionMode, Snapshot } from '@agent-hq/protocol';
+import type { Agent, AgentAdapterKind, Appearance, Building, BuildingKind, Commands, FacadeMaterial, Floor, ID, PermissionMode, Snapshot } from '@agent-hq/protocol';
 import { FACADES, HAIR_COLORS, HAIR_STYLES, PALETTE, SKIN_TONES } from '@agent-hq/protocol/catalog';
+import { PROVIDER_KINDS, PROVIDERS } from '@agent-hq/protocol/providers';
 import { COORDINATOR, MODELS } from '../agentUtil.ts';
 import { client, pickFolder } from '../api.ts';
 import { randomAgentName } from '../names.ts';
@@ -63,18 +64,21 @@ export function AgentModal(props: { world: Snapshot; floorId: ID; agent?: Agent;
   // New hires start with a suggestion; every name in the company counts as taken.
   const taken = world.agents.filter((a) => a.id !== agent?.id).map((a) => a.name);
   const [name, setName] = useState(() => agent?.name ?? randomAgentName(taken));
+  // The provider is chosen when hiring; changing it later is done in Orchestration → Agents.
+  const [adapter, setAdapter] = useState<AgentAdapterKind>(agent?.adapter ?? 'claude-code');
+  const modes = PERMISSION_MODES.filter((m) => PROVIDERS[adapter].modes.includes(m.value));
 
   return (
     <FormModal
       title={agent ? `Edit ${agent.name}` : 'Recruit an agent'}
-      subtitle={agent ? undefined : 'A Claude Code session with its own desk, worktree and memory.'}
+      subtitle={agent ? undefined : `A ${PROVIDERS[adapter].label} agent with its own desk, worktree and memory.`}
       submitLabel={agent ? 'Save' : 'Hire'}
       onClose={props.onClose}
       onSubmit={(d) => {
         const fields = {
           name: str(d, 'name') || randomAgentName(taken),
           role: str(d, 'role'),
-          model: str(d, 'model') || null,
+          model: adapter === 'claude-code' ? str(d, 'model') || null : null,
           instructions: str(d, 'instructions'),
           permissionMode: str(d, 'permissionMode') as PermissionMode,
           isManager: d.get('isManager') === 'on',
@@ -83,7 +87,7 @@ export function AgentModal(props: { world: Snapshot; floorId: ID; agent?: Agent;
         };
         return agent
           ? client.request('update_agent', { id: agent.id, patch: fields })
-          : client.request('hire_agent', { ...fields, floorId: props.floorId });
+          : client.request('hire_agent', { ...fields, adapter, floorId: props.floorId });
       }}
     >
       {!agent && <HiringFeeNote world={world} />}
@@ -103,10 +107,17 @@ export function AgentModal(props: { world: Snapshot; floorId: ID; agent?: Agent;
         <legend>Look</legend>
         <LookPicker look={look} onChange={setLook} />
       </fieldset>
+      {!agent && (
+        <label>Provider
+          <select value={adapter} onChange={(e) => setAdapter(e.target.value as AgentAdapterKind)}>
+            {PROVIDER_KINDS.filter((k) => k === 'claude-code' || world.providers.find((p) => p.kind === k)?.ready).map((k) => <option key={k} value={k}>{PROVIDERS[k].label}</option>)}
+          </select>
+        </label>
+      )}
       <details className="advanced" open={!!agent}>
-        <summary>Advanced <span className="muted">· model, permissions, {COORDINATOR.label.toLowerCase()}, integrations, instructions</span></summary>
+        <summary>Advanced <span className="muted">· {adapter === 'claude-code' ? 'model, ' : ''}permissions, {COORDINATOR.label.toLowerCase()}, integrations, instructions</span></summary>
           <div className="grid2">
-          <label>Model
+          {adapter === 'claude-code' && <label>Model
             <select name="model" defaultValue={agent?.model ?? ''}>
               {MODELS.map((g) => (
                 <optgroup key={g.group} label={g.group}>
@@ -118,13 +129,14 @@ export function AgentModal(props: { world: Snapshot; floorId: ID; agent?: Agent;
                 <optgroup label="Current"><option value={agent.model}>{agent.model}</option></optgroup>
               )}
             </select>
-          </label>
+          </label>}
           <label>Permissions
-            <select name="permissionMode" defaultValue={agent?.permissionMode ?? 'manual'}>
-              {PERMISSION_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            <select name="permissionMode" key={adapter} defaultValue={modes.some((m) => m.value === (agent?.permissionMode ?? 'manual')) ? agent?.permissionMode ?? 'manual' : modes[0].value}>
+              {modes.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
             </select>
           </label>
         </div>
+        {!PROVIDERS[adapter].approvals && <p className="hint">{PROVIDERS[adapter].modeNote}</p>}
         <label className="check">
           <input type="checkbox" name="isManager" defaultChecked={agent?.isManager} />
           <span><strong>{COORDINATOR.label}</strong> <span className="muted">· {COORDINATOR.help}</span></span>

@@ -1,7 +1,9 @@
-import type { PermissionMode, RunnerSessionEvent } from '@agent-hq/protocol';
+import type { AgentAdapterKind, PermissionMode, RunnerSessionEvent } from '@agent-hq/protocol';
 
-// An adapter turns a concrete coding agent (Claude Code today; Codex, Gemini
-// CLI, ... later) into a uniform session the orchestrator can drive.
+// An adapter turns a concrete provider (Claude Code, Codex, an OpenAI-compatible
+// endpoint) into a uniform session the orchestrator can drive. What each can do
+// is in @agent-hq/protocol/providers; the orchestrator only starts a session
+// with a permission mode its provider honors.
 
 export interface SessionOptions {
   cwd: string;
@@ -26,6 +28,8 @@ export interface SessionOptions {
    * the runner's loopback URL and a function registering a per-session handler.
    */
   hooks: { url: string; register: (handler: (event: string, input: any) => void) => string } | null;
+  /** The endpoint of an `openai-compatible` session; other adapters ignore it. */
+  endpoint: { baseUrl: string; model: string; apiKey: string | null } | null;
 }
 
 export type SessionEvent = Exclude<RunnerSessionEvent, { type: 'workspace' }>;
@@ -56,7 +60,7 @@ export interface AdapterHealth {
 }
 
 export interface AgentAdapter {
-  readonly kind: string;
+  readonly kind: AgentAdapterKind;
   check(): Promise<AdapterHealth>;
   start(opts: SessionOptions, onEvent: (e: SessionEvent) => void): AgentSession;
 }

@@ -125,6 +125,11 @@ export interface Floor {
   /** Number of workstations; "expanding the office" raises it. */
   desks: number;
   theme: FloorTheme;
+  /**
+   * The backup model: when an agent's provider hits its limit or cannot be reached, its turn is retried on this one.
+   * null = off (the default). Applies to every hired agent of the floor.
+   */
+  backup: AgentAdapterKind | null;
   createdAt: number;
 }
 
@@ -144,7 +149,11 @@ export interface Project {
 
 // ---------------------------------------------------------------- agents
 
-export type AgentAdapterKind = 'claude-code';
+/**
+ * Where an agent's brain comes from. What each provider can do (approvals, tools, a terminal) is in providers.ts.
+ * `openai-compatible` is any server speaking the chat completions API (Ollama, LM Studio, vLLM, a hosted one), set up in settings.
+ */
+export type AgentAdapterKind = 'claude-code' | 'codex' | 'openai-compatible';
 
 /** Mirrors Claude Code's --permission-mode choices that make sense for agents. */
 export type PermissionMode = 'manual' | 'acceptEdits' | 'auto' | 'bypassPermissions' | 'plan';
@@ -189,7 +198,11 @@ export interface Agent {
   accountId: ID | null;
   name: string;
   role: string;
+  /** The agent's own provider. While `backupUntil` is in the future it works on its floor's backup instead. */
   adapter: AgentAdapterKind;
+  /** When the agent's provider failed and its floor's backup took over, until when (ms): after that the provider is tried again. */
+  backupUntil: number | null;
+  /** A model of `adapter` (a Claude model for Claude Code); null = the provider's default. */
   model: string | null;
   /** Extra instructions appended to the adapter's default system prompt. */
   instructions: string;
@@ -223,6 +236,8 @@ export interface Task {
   assigneeId: ID | null;
   /** Adapter session id so follow-ups can resume the same conversation. */
   sessionId: string | null;
+  /** The provider that session belongs to: another provider cannot resume it. null = Claude Code, before providers existed. */
+  sessionAdapter: AgentAdapterKind | null;
   branch: string | null;
   worktreePath: string | null;
   /** User or agent id. */
@@ -319,6 +334,39 @@ export interface Settings {
   takeoverPolicy: 'approval' | 'free';
   /** Voice chat and screen sharing (WebRTC). Change it with set_voice_settings, not update_settings. */
   voice: VoiceSettings;
+  /** The OpenAI-compatible endpoint agents of that provider talk to. Change it with set_endpoint, not update_settings. */
+  endpoint: EndpointSettings | null;
+}
+
+/** The key never leaves the host: clients only learn that there is one. */
+export interface EndpointSettings {
+  /** Without the `/chat/completions` part, e.g. `http://localhost:11434/v1`. */
+  baseUrl: string;
+  model: string;
+  hasKey: boolean;
+}
+
+/** Whether a provider can run on the host's machine right now. */
+export interface ProviderStatus {
+  kind: AgentAdapterKind;
+  ready: boolean;
+  version: string | null;
+  /** Why it is not ready (not installed, no endpoint set up yet…). */
+  problem: string | null;
+}
+
+/** Why a turn failed in a way another provider may fix. */
+export type ProviderFailure = 'limit' | 'unreachable';
+
+/** What drafting an agent from a one-line description produced, for the player to review before hiring. */
+export interface AgentDraft {
+  /** null: the draft has no suggestion (the form picks a random name). */
+  name: string | null;
+  role: string;
+  instructions: string;
+  adapter: AgentAdapterKind;
+  /** claude: the host's Claude wrote it. basic: a plain template, because no model answered. */
+  by: 'claude' | 'basic';
 }
 
 /**
@@ -359,6 +407,8 @@ export interface Snapshot extends TycoonSnapshot, PlayerMailSnapshot, MediaSnaps
   /** Pending takeover requests (everyone sees them; only the agent's owner decides). */
   takeovers: TakeoverRequest[];
   terminalAvailable: boolean;
+  /** Which providers can run on the host's machine. */
+  providers: ProviderStatus[];
 }
 
 // ---------------------------------------------------------------- events (server -> client)
@@ -378,6 +428,7 @@ export type ServerEvent =
   | { type: 'approval_resolved'; id: ID }
   | { type: 'transcript'; entry: TranscriptEntry }
   | { type: 'settings'; settings: Settings }
+  | { type: 'providers'; providers: ProviderStatus[] }
   | { type: 'rate_limits'; userId: ID; rateLimits: RateLimits }
   | { type: 'user'; user: User }
   | { type: 'account'; account: ClaudeAccount }
@@ -405,14 +456,14 @@ export type ServerEvent =
 
 // ---------------------------------------------------------------- commands (client -> server)
 
-type AgentEditable = 'name' | 'role' | 'model' | 'instructions' | 'permissionMode' | 'floorId' | 'isManager' | 'integrations' | 'appearance';
+type AgentEditable = 'name' | 'role' | 'adapter' | 'model' | 'instructions' | 'permissionMode' | 'floorId' | 'isManager' | 'integrations' | 'appearance';
 
 export interface Commands extends HostCommands, WhiteboardCommands, PlayerMailCommands, MediaCommands, DecorCommands, ChannelCommands, WorkflowCommands {
   create_building: { args: { name: string; kind: BuildingKind; color?: string }; result: Building };
   update_building: { args: { id: ID; patch: Partial<Pick<Building, 'name' | 'kind' | 'color' | 'facade' | 'sign'>> }; result: Building };
   remove_building: { args: { id: ID }; result: null };
   create_floor: { args: { buildingId: ID; name: string }; result: Floor };
-  update_floor: { args: { id: ID; patch: Partial<Pick<Floor, 'name' | 'desks' | 'theme'>> }; result: Floor };
+  update_floor: { args: { id: ID; patch: Partial<Pick<Floor, 'name' | 'desks' | 'theme' | 'backup'>> }; result: Floor };
   remove_floor: { args: { id: ID }; result: null };
   /**
    * The folder must be a git repo whose origin is on GitHub, unless
@@ -449,6 +500,8 @@ export interface Commands extends HostCommands, WhiteboardCommands, PlayerMailCo
       name: string;
       role: string;
       floorId: ID;
+      /** Defaults to Claude Code. */
+      adapter?: AgentAdapterKind;
       model?: string | null;
       instructions?: string;
       permissionMode?: PermissionMode;
@@ -508,6 +561,13 @@ export interface Commands extends HostCommands, WhiteboardCommands, PlayerMailCo
   cancel_takeover: { args: { id: ID }; result: null };
   get_usage_report: { args: Record<string, never>; result: UsageReport };
   update_settings: { args: { patch: Partial<Settings> }; result: Settings };
+  /**
+   * Owner only. Sets up (or, with an empty `baseUrl`, removes) the OpenAI-compatible endpoint. `apiKey` is kept on the host:
+   * undefined keeps the stored key, null or empty removes it.
+   */
+  set_endpoint: { args: { baseUrl: string; model: string; apiKey?: string | null }; result: EndpointSettings | null };
+  /** Drafts an agent from a one-line description; nothing is hired until the player sends the reviewed draft to hire_agent. */
+  draft_agent: { args: { prompt: string }; result: AgentDraft };
   // multiplayer
   update_profile: { args: { name?: string; color?: string; appearance?: Appearance }; result: User };
   create_invite: { args: { name: string }; result: Invite };
@@ -568,6 +628,15 @@ export interface RunnerStart {
   configDir: string | null;
   /** Run as this repo agent (`claude --agent <name>`). */
   repoAgentName: string | null;
+  /**
+   * What the session runs on right now: the agent's provider, or its floor's backup. `model` and `permissionMode` are the
+   * ones that apply to that provider (a provider that cannot ask for approvals gets the mode that never needs one).
+   */
+  adapter: AgentAdapterKind;
+  model: string | null;
+  permissionMode: PermissionMode;
+  /** For `openai-compatible`, and only on the host's own machine: the key never goes to a teammate's runner. */
+  endpoint: { baseUrl: string; model: string; apiKey: string | null } | null;
 }
 
 export type RunnerOp =
@@ -625,6 +694,8 @@ export type RunnerSessionEvent =
       ok: boolean;
       interrupted: boolean;
       error: string | null;
+      /** Set when `error` is a plan or rate limit, or the provider could not be reached. */
+      failure?: ProviderFailure;
       usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheCreationTokens: number; costUsd: number };
     }
   | { type: 'rate_limits'; rateLimits: RateLimits }
@@ -1111,14 +1182,15 @@ export type ChannelAuthor = { kind: 'user' | 'agent'; id: ID } | { kind: 'system
 
 /**
  * What a message announces beyond its text, so the channel can show it as an
- * event. Later orchestration features add their kinds here (an agent switching
- * to its backup model).
+ * event. Later orchestration features add their kinds here.
  */
 export type ChannelNotice =
   | { kind: 'handoff'; fromAgentId: ID; toAgentId: ID }
   /** A workflow run's progress. `approval` carries the step (with `runId`, the gate's id) a player has to answer. */
   | { kind: 'workflow'; runId: ID; event: 'started' | 'finished' | 'stopped' }
-  | { kind: 'workflow'; runId: ID; event: 'approval'; step: number };
+  | { kind: 'workflow'; runId: ID; event: 'approval'; step: number }
+  /** An agent's provider hit its limit (or was unreachable) and its floor's backup took the turn over. */
+  | { kind: 'backup'; agentId: ID; from: AgentAdapterKind; to: AgentAdapterKind; reason: ProviderFailure };
 
 /** queued: in the agent's line. working: the agent is answering. done/failed: its reply (or the failure) is posted. */
 export type ChannelDeliveryStatus = 'queued' | 'working' | 'done' | 'failed';

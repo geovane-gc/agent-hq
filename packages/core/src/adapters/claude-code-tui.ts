@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { AgentSession, PermissionDecision, SessionEvent, SessionOptions } from './adapter.ts';
 import { claudeCommand, describeToolUse } from './claude-code.ts';
 import { cleanEnv } from './env.ts';
+import { claudeLimitMessage } from './failure.ts';
 
 // Runs Claude Code's real interactive terminal UI in a pseudo-terminal, so
 // the user can watch and type into each agent's session. Status comes from
@@ -176,8 +177,14 @@ export class ClaudeCodeTuiSession implements AgentSession {
         // The transcript file may not have the final message yet; newer CLIs pass it in the payload.
         const text = (typeof input.last_assistant_message === 'string' && input.last_assistant_message.trim()) || lastAssistantText(input.transcript_path);
         if (text) this.onEvent({ type: 'transcript', kind: 'text', text });
+        // A plan limit ends the turn with a message saying so: report it as the failure it is.
+        const limited = text && claudeLimitMessage(text);
         // Give the statusline a moment to report the final cost of the turn.
-        setTimeout(() => this.onEvent({ type: 'turn_end', ok: true, interrupted: false, error: null, usage: this.usageDelta() }), 300);
+        setTimeout(() => this.onEvent(
+          limited
+            ? { type: 'turn_end', ok: false, interrupted: false, error: text, failure: 'limit', usage: this.usageDelta() }
+            : { type: 'turn_end', ok: true, interrupted: false, error: null, usage: this.usageDelta() },
+        ), 300);
         return;
       }
       case 'status': {

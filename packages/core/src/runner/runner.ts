@@ -1,6 +1,6 @@
-import type { ID, Project, RunnerSessionEvent, RunnerStart, Task } from '@agent-hq/protocol';
+import type { AgentAdapterKind, ID, Project, RunnerSessionEvent, RunnerStart, Task } from '@agent-hq/protocol';
 import type { AccountRemoval, AccountStatus } from '../accounts.ts';
-import type { PermissionDecision } from '../adapters/adapter.ts';
+import type { AdapterHealth, PermissionDecision } from '../adapters/adapter.ts';
 import type { RepoAgentDef } from '../repo-agents.ts';
 import type { HandoffResult } from '../git.ts';
 
@@ -23,6 +23,8 @@ export interface Runner {
   start(start: RunnerStart, onEvent: (e: RunnerSessionEvent) => void): RunnerSession;
   /** Removes the task's worktree if clean. Resolves true when it is gone. */
   cleanup(project: Project, task: Task): Promise<boolean>;
+  /** Whether each provider this machine has can run (a remote runner's are not known to the host: empty). */
+  health(): Promise<Array<AdapterHealth & { kind: AgentAdapterKind }>>;
   /** The agents defined in `.claude/agents` of this machine's checkout of the project. */
   scanAgents(project: Project): Promise<RepoAgentDef[]>;
   /** `claude auth status` of each Claude config dir on this machine (null = default login). */
