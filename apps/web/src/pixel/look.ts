@@ -3,18 +3,58 @@
 import type { AgentStatus } from '@agent-hq/protocol';
 
 /** Sprites in the furniture atlas (assets/pixel/furniture.py). The desk and the chair belong to staff, not the catalog. */
-export type PixelKind = 'sofa' | 'table' | 'lamp' | 'arcade' | 'desk' | 'shelf' | 'cooler' | 'ficus' | 'plant' | 'chair';
+export type PixelKind =
+  | 'sofa' | 'table' | 'lamp' | 'arcade' | 'desk' | 'shelf' | 'cooler' | 'ficus' | 'plant' | 'chair'
+  | 'armchair' | 'side_table' | 'bench' | 'beanbag' | 'meeting_table' | 'cabinet' | 'cactus' | 'planter' | 'palm' | 'hanging_plant'
+  | 'arc_lamp' | 'table_lamp' | 'neon_sign' | 'wall_sconce' | 'poster' | 'painting' | 'clock' | 'wall_shelf' | 'world_map' | 'corkboard'
+  | 'rug_round' | 'rug_rect' | 'rug_runner' | 'rug_grass' | 'server_rack' | 'tv_stand' | 'printer' | 'vending' | 'coffee_machine'
+  | 'ping_pong' | 'foosball' | 'aquarium' | 'duck' | 'trophy' | 'dartboard';
 
-/** Catalog items that have pixel art. Every other item is drawn as a plain box of its footprint, in its colour. */
+/** The pixel art of every catalog item (scripts/smoke.mjs checks that none is missing). An id with none is drawn as a plain box of its footprint, in its colour. */
 export const ART: Readonly<Record<string, PixelKind | undefined>> = {
   sofa: 'sofa',
+  armchair: 'armchair',
   coffee_table: 'table',
   bookshelf: 'shelf',
-  water_cooler: 'cooler',
-  arcade: 'arcade',
-  floor_lamp: 'lamp',
-  plant_tall: 'ficus',
+  side_table: 'side_table',
+  bench: 'bench',
+  beanbag: 'beanbag',
+  meeting_table: 'meeting_table',
+  cabinet: 'cabinet',
   plant: 'plant',
+  plant_tall: 'ficus',
+  cactus: 'cactus',
+  planter: 'planter',
+  palm: 'palm',
+  hanging_plant: 'hanging_plant',
+  floor_lamp: 'lamp',
+  arc_lamp: 'arc_lamp',
+  table_lamp: 'table_lamp',
+  neon_sign: 'neon_sign',
+  wall_sconce: 'wall_sconce',
+  poster: 'poster',
+  painting: 'painting',
+  clock: 'clock',
+  wall_shelf: 'wall_shelf',
+  world_map: 'world_map',
+  corkboard: 'corkboard',
+  rug_round: 'rug_round',
+  rug_rect: 'rug_rect',
+  rug_runner: 'rug_runner',
+  rug_grass: 'rug_grass',
+  server_rack: 'server_rack',
+  tv_stand: 'tv_stand',
+  printer: 'printer',
+  vending: 'vending',
+  water_cooler: 'cooler',
+  coffee_machine: 'coffee_machine',
+  ping_pong: 'ping_pong',
+  foosball: 'foosball',
+  arcade: 'arcade',
+  aquarium: 'aquarium',
+  duck: 'duck',
+  trophy: 'trophy',
+  dartboard: 'dartboard',
 };
 
 /** Animation of an avatar's sprite sheet (pixel.css): typing, waving for attention, head in hands, or just sitting. */

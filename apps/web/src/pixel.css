@@ -8,11 +8,11 @@
 .px-shell, .px-slot { position: absolute; left: 0; top: 0; }
 .px-shell { image-rendering: pixelated; }
 .px-slot { width: 0; height: 0; }
-.px-feet { position: absolute; left: 0; top: 0; pointer-events: none; shape-rendering: crispEdges; }
+.px-feet, .px-mats { position: absolute; left: 0; top: 0; pointer-events: none; shape-rendering: crispEdges; }
 
 /* sprite sheets */
 .px-furniture, .px-box, .px-agent { position: absolute; padding: 0; border: 0; background-color: transparent; }
-.px-furniture { background-image: var(--px-furniture); background-repeat: no-repeat; }
+.px-furniture { background-image: var(--px-furniture); background-repeat: no-repeat; image-rendering: pixelated; }
 .px-box svg { display: block; }
 .px-furniture, .px-box { pointer-events: none; }
 .px-hit, .px-fill { pointer-events: auto; cursor: pointer; }
@@ -24,7 +24,7 @@
 .px-furniture.ghost.bad, .px-box.ghost.bad { filter: sepia(1) saturate(6) hue-rotate(-50deg); }
 
 /* staff: 40x72 frames, one look per 216 px of the sheet (the vertical position is set per agent) */
-.px-sheet { position: absolute; inset: 0; background-image: var(--px-agents); background-repeat: no-repeat; }
+.px-sheet { position: absolute; inset: 0; background-image: var(--px-agents); background-repeat: no-repeat; image-rendering: pixelated; }
 .px-agent.dim { opacity: 0.55; }
 .px-idle { background-position-x: -160px; }
 .px-type { animation: px-type 0.5s steps(2) infinite; }

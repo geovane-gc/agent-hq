@@ -26,6 +26,7 @@ import { CampusScene } from './office3d/CampusScene.tsx';
 import type { CameraMode } from './office3d/Controls.tsx';
 import { OfficeScene } from './office3d/OfficeScene.tsx';
 import { PixelScene } from './pixel/PixelScene.tsx';
+import './pixelUi.css';
 import { editor, useEditor } from './office3d/decor/editor.ts';
 
 type Overlay =
@@ -193,7 +194,7 @@ export function App() {
   ];
 
   return (
-    <div className="app">
+    <div className={view === 'office' && mode === 'pixel' ? 'app pixel-ui' : 'app'}>
       {view === 'campus' ? (
         <CampusScene
           world={world}
