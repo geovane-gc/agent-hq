@@ -46,6 +46,9 @@ function without<T extends { id: ID }>(list: T[], id: ID): T[] {
   return list.filter((x) => x.id !== id);
 }
 
+/** Like the host's snapshot, a client keeps a channel's latest messages only. */
+const CHANNEL_MESSAGES_KEPT = 300;
+
 function applyEvent(world: Snapshot, e: ServerEvent): Snapshot {
   switch (e.type) {
     case 'building': return { ...world, buildings: upsert(world.buildings, e.building) };
@@ -81,6 +84,10 @@ function applyEvent(world: Snapshot, e: ServerEvent): Snapshot {
     case 'decor_removed': return { ...world, decor: without(world.decor, e.id) };
     case 'desk_setup': return { ...world, desks: [...world.desks.filter((d) => d.agentId !== e.setup.agentId), e.setup] };
     case 'desk_setup_removed': return { ...world, desks: world.desks.filter((d) => d.agentId !== e.agentId) };
+    // orchestration: channels
+    case 'channel': return { ...world, channels: upsert(world.channels, e.channel) };
+    case 'channel_removed': return { ...world, channels: without(world.channels, e.id), channelMessages: world.channelMessages.filter((m) => m.channelId !== e.id) };
+    case 'channel_message': return { ...world, channelMessages: upsert(world.channelMessages, e.message).slice(-CHANNEL_MESSAGES_KEPT) };
     default: return world;
   }
 }

@@ -1,0 +1,46 @@
+/* Orchestration (Orchestration.tsx): a floor's channel next to the agents you can prompt in it. */
+.orch-tabs { margin: 10px 0 12px; }
+.orch-channel { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 16px; height: min(64vh, 620px); min-height: 360px; }
+.orch-feed { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.orch-messages {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 12px; list-style: none; display: flex; flex-direction: column; gap: 10px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.orch-message { display: flex; gap: 10px; align-items: flex-start; }
+.orch-bubble { min-width: 0; max-width: 85%; background: var(--surface); border: 1px solid var(--border); border-radius: 4px var(--radius) var(--radius) var(--radius); padding: 7px 11px; }
+.orch-message.mine .orch-bubble { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.orch-bubble header { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.orch-bubble time, .orch-event time { font-size: 11px; color: var(--muted); }
+.orch-bubble p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.orch-role { font-size: 11px; color: var(--muted); font-weight: 500; }
+.orch-mention { background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: 0 4px; font-weight: 600; }
+.orch-event { align-self: center; max-width: 92%; text-align: center; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.orch-event.handoff { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius); padding: 6px 12px; }
+.orch-event.system { color: var(--muted); font-style: italic; }
+.orch-deliveries { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; justify-content: inherit; }
+.orch-delivery { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); }
+.orch-delivery.queued { background: color-mix(in srgb, var(--waiting) 14%, var(--surface)); border-color: color-mix(in srgb, var(--waiting) 40%, transparent); }
+.orch-delivery.working { background: color-mix(in srgb, var(--working) 14%, var(--surface)); border-color: color-mix(in srgb, var(--working) 35%, transparent); }
+.orch-delivery.failed { background: color-mix(in srgb, var(--error) 12%, var(--surface)); border-color: color-mix(in srgb, var(--error) 35%, transparent); color: var(--error); }
+.orch-event .orch-deliveries { justify-content: center; }
+.orch-compose { display: flex; gap: 8px; align-items: stretch; }
+.orch-compose textarea { flex: 1; resize: none; border-radius: var(--radius); }
+.orch-compose button { align-self: stretch; padding: 0 18px; border-radius: var(--radius); }
+.orch-feed .hint { margin: 0; }
+
+.orch-team { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; border-left: 1px solid var(--border); padding-left: 14px; }
+.orch-team h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 2px; }
+.orch-agent { display: flex; align-items: center; gap: 9px; text-align: left; width: 100%; padding: 6px 8px; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: var(--radius); font-weight: 400; }
+.orch-agent:hover { background: var(--surface-2); border-color: var(--border); filter: none; }
+.orch-agent-main { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.orch-agent-state { font-size: 12px; color: var(--muted); }
+.orch-agent-state.working { color: var(--working); }
+.orch-agent-state.awaiting_approval { color: color-mix(in srgb, var(--waiting) 80%, var(--text)); }
+.orch-agent-state.error { color: var(--error); }
+
+@media (max-width: 760px) {
+  .orch-channel { grid-template-columns: 1fr; height: auto; }
+  .orch-messages { max-height: 46vh; }
+  .orch-team { border-left: none; padding-left: 0; flex-direction: row; flex-wrap: wrap; }
+  .orch-agent { width: auto; }
+}

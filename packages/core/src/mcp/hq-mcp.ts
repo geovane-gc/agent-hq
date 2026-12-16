@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The "hq" MCP server: gives an agent access to the office board. Claude Code
 // starts it over stdio; it talks to the Agent HQ host over WebSocket using a
-// short-lived token tied to that agent. Coordinators can also create and assign
-// tasks, which is how agents delegate to teammates.
+// short-lived token tied to that agent. Every agent can post to its floor's
+// channel and hand a task to a teammate; coordinators can also create and
+// assign board tasks.
 //
 // Usage: node hq-mcp.ts --url ws://host:4317 --token <agent token> [--manager]
 
@@ -99,6 +100,24 @@ const tools: Tool[] = [
     inputSchema: { type: 'object', properties: { status: { type: 'string' } } },
     run: async (a: { status?: string }) =>
       (world!.tasks.filter((t) => !a.status || t.status === a.status).map((t) => describeTask(t, world!)).join('\n') || 'No tasks.'),
+  },
+  {
+    name: 'post_to_channel',
+    description: 'Post a message to your floor\'s channel, where the players and your teammates talk. It does not prompt anyone: use hand_off_task to give a teammate work.',
+    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    run: async (a: { text: string }) => {
+      await request('post_channel_message', { text: a.text });
+      return 'Posted.';
+    },
+  },
+  {
+    name: 'hand_off_task',
+    description: 'Give a task to a teammate on your floor by name. It shows in the channel as "<you> gave the task to <them>: …" and waits in their line while they are busy. They post their answer in the channel. Write the task so it can be done without further context.',
+    inputSchema: { type: 'object', properties: { to: { type: 'string', description: 'The teammate\'s name, as list_team shows it.' }, task: { type: 'string' } }, required: ['to', 'task'] },
+    run: async (a: { to: string; task: string }) => {
+      await request('hand_off_task', { to: a.to, task: a.task });
+      return 'Handed off.';
+    },
   },
   ...(manager ? [
     {
