@@ -4,11 +4,11 @@ import { catalogItem, type CatalogItem, type DecorMount } from '@agent-hq/protoc
 import { STATUS_LABEL } from '../agentUtil.ts';
 import { client } from '../api.ts';
 import { deleteItem, editor, moveItem, placeItem, redo, undo, useEditor, type Tool } from '../office3d/decor/editor.ts';
-import { checkPlacement, GRID, itemRect, poseFor, wallOf, type Pose } from '../office3d/decor/placement.ts';
+import { checkPlacement, GRID, poseFor, wallOf, type Pose } from '../office3d/decor/placement.ts';
 import type { FloorPlan, Rect } from '../office3d/layout.ts';
 import { PIXEL_URL, usePixelAtlas, type LoadedAtlas } from './atlas.ts';
 import {
-  depthOf, layoutPixelFloor, project, PX_PER_M, sceneSize, toMeters, toTile, unproject, type PixelDesk, type PixelFloor, type PixelProp, type Quarter, type Size,
+  depthOf, layoutPixelFloor, project, PX_PER_M, sceneBox, sceneSize, tileRect, toMeters, toTile, unproject, type PixelDesk, type PixelFloor, type PixelProp, type Quarter, type Size, type TileRect,
 } from './layout.ts';
 import { ART, lookOf, STATUS_LOOK } from './look.ts';
 import '../pixel.css';
@@ -22,22 +22,17 @@ const isTyping = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.close
 /** Where staff sit, from the desk's centre: the chair behind it, the agent's feet a little in front of the chair. */
 const CHAIR_J = -0.95;
 const AGENT_J = -0.85;
-const ZOOMS = [null, 1, 1.5, 2] as const;
+/** The views of the room: framed on what is occupied (the default), the whole floor, or a fixed scale around the occupied part. */
+const ZOOMS = ['focus', 'floor', 1, 1.5, 2] as const;
+const ZOOM_LABEL = { focus: 'Focus', floor: 'Floor' } as const;
+/** Room the HUD takes around the framed area: the corner buttons above, the voice bar below. */
+const HUD = { top: 76, bottom: 76, side: 24 };
 /** What a plain box looks like for an item without art and without a colour of its own. */
 const BOX_COLOR: Record<DecorMount, string> = { floor: '#8b93a5', rug: '#b88a5a', wall: '#d8d2c4' };
 const FLOORS = ['floor0', 'floor1', 'floor2', 'floor3'] as const;
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const shade = (hex: string, f: number) => `#${[1, 3, 5].map((n) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(n, n + 2), 16) * f))).toString(16).padStart(2, '0')).join('')}`;
-
-/** A footprint in tiles. */
-interface TileRect { i0: number; j0: number; i1: number; j1: number }
-function tileRect(plan: Rect, entry: CatalogItem, pose: Pose): TileRect {
-  const r = itemRect(entry, pose);
-  const a = toTile(plan, r.minX, r.minZ);
-  const b = toTile(plan, r.maxX, r.maxZ);
-  return { i0: a.i, j0: a.j, i1: b.i, j1: b.j };
-}
 
 const poseOf = (plan: Rect, p: PixelProp): Pose => ({ ...toMeters(plan, p), rotation: p.quarter });
 
@@ -60,22 +55,34 @@ export function PixelScene(props: {
   const agents = useMemo(() => new Map(world.agents.map((a) => [a.id, a])), [world.agents]);
   const scene = sceneSize(size);
 
-  // ---- zoom: fit the room into the window unless a zoom was picked
+  // ---- zoom: frame what is occupied, unless the whole floor or a scale was picked
   const frame = useRef<HTMLDivElement>(null);
   const worldEl = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState({ w: 0, h: 0 });
-  const [picked, setPicked] = useState<(typeof ZOOMS)[number]>(null);
+  const [picked, setPicked] = useState<(typeof ZOOMS)[number]>('focus');
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
-    const measure = () => setAvail({ w: el.clientWidth, h: el.clientHeight });
+    // The drawer's padding while decorating is not room for the scene.
+    const measure = () => setAvail({ w: el.clientWidth, h: el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom) });
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [atlas]);
-  const fit = Math.max(0.5, Math.min(2, Math.floor(Math.min(avail.w / scene.w, avail.h / scene.h) * 4) / 4));
-  const zoom = picked ?? fit;
+  }, [atlas, decorating]);
+  // Decorating adds to the room all the time: keep the frame it was opened with (a new floor or size starts a new one).
+  const framed = useMemo(() => sceneBox(size, layout.occupied), [floor.id, size.i, size.j, decorating]); // eslint-disable-line react-hooks/exhaustive-deps
+  const usable = { w: avail.w - 2 * HUD.side, h: avail.h - HUD.top - (decorating ? 0 : HUD.bottom) };
+  const quarters = (z: number, min: number, max: number) => Math.max(min, Math.min(max, Math.floor(z * 4) / 4));
+  const zoom = typeof picked === 'number' ? picked
+    : picked === 'focus' ? quarters(Math.min(usable.w / (framed.w + 32), usable.h / (framed.h + 32)), 0.5, 3)
+    : quarters(Math.min(avail.w / scene.w, avail.h / scene.h), 0.5, 2);
+  // Centre the occupied area in what the HUD leaves free (the whole floor is centred by the stage itself).
+  useEffect(() => {
+    const el = frame.current;
+    if (!el || !avail.w || picked === 'floor') return;
+    el.scrollTo({ left: (framed.x + framed.w / 2) * zoom - (HUD.side + usable.w / 2), top: (framed.y + framed.h / 2) * zoom - (HUD.top + usable.h / 2) });
+  }, [picked, zoom, framed, avail.w, avail.h, atlas]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (props.focusAgentId) props.onFocused(); }, [props.focusAgentId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Tell the other players you're not walking around.
@@ -197,7 +204,7 @@ export function PixelScene(props: {
     const entry = catalogItem(p.itemId)!;
     drawn.push({
       key: p.id,
-      depth: depthOf(p.i, p.j, entry.mount === 'rug'),
+      depth: depthOf(p.i, p.j, entry.mount !== 'floor'),
       node: (
         <Prop
           atlas={atlas} size={size} plan={plan} prop={p} entry={entry}
@@ -231,6 +238,11 @@ export function PixelScene(props: {
           onClick={onWorldClick}
         >
           <Shell atlas={atlas} layout={layout} />
+          <svg className="px-mats" width={scene.w} height={scene.h} aria-hidden>
+            {layout.pods.map((r, n) => (
+              <polygon key={n} points={[[r.i0, r.j0], [r.i1, r.j0], [r.i1, r.j1], [r.i0, r.j1]].map(([i, j]) => project(size, i, j).join(',')).join(' ')} fill={`${floor.theme.accentColor}8c`} stroke={floor.theme.accentColor} />
+            ))}
+          </svg>
           {drawn.map((d) => <div key={d.key} className="px-slot">{d.node}</div>)}
           {ghostProp && <Prop atlas={atlas} size={size} plan={plan} prop={ghostProp} entry={toolEntry!} selected={false} ghost={check?.ok === false ? 'bad' : 'ok'} />}
           {feet.length > 0 && (
@@ -243,8 +255,8 @@ export function PixelScene(props: {
         </div>
       </div>
       </div>
-      <button type="button" className="pixel-zoom" onClick={() => setPicked(ZOOMS[(ZOOMS.indexOf(picked) + 1) % ZOOMS.length])} title="Zoom: fit, 1×, 1.5×, 2×">
-        🔍 {picked ? `${picked}×` : 'Fit'}
+      <button type="button" className="pixel-zoom" onClick={() => setPicked(ZOOMS[(ZOOMS.indexOf(picked) + 1) % ZOOMS.length])} title="Zoom: the occupied area, the whole floor, 1×, 1.5×, 2×">
+        🔍 {typeof picked === 'number' ? `${picked}×` : ZOOM_LABEL[picked]}
       </button>
     </div>
   );

@@ -180,6 +180,19 @@ async function main() {
   const html = await page.text();
   must('HTTP serves the web UI', page.status === 200 && /<div id="root">/.test(html), `status ${page.status}`);
 
+  // Pixel view: every catalog item has a sprite in the shipped atlas, as big as the footprint the game checks placement against.
+  const { DECOR_CATALOG } = await import(pathToFileURL(path.join(ROOT, 'packages/protocol/src/catalog.ts')).href);
+  const { ART } = await import(pathToFileURL(path.join(ROOT, 'apps/web/src/pixel/look.ts')).href);
+  const atlas = await (await fetch(`http://127.0.0.1:${port}/pixel/atlas.json`)).json();
+  const TILE_M = 0.8;
+  const noArt = DECOR_CATALOG.filter((i) => !atlas.furniture[ART[i.id]]).map((i) => i.id);
+  check('pixel view: every catalog item has sprites', noArt.length === 0, noArt.join(', '));
+  const misfit = DECOR_CATALOG.filter((i) => {
+    const rot = atlas.furniture[ART[i.id]]?.rot ?? [];
+    return rot.length !== 4 || Math.abs(rot[0][6] - i.footprint[0] / TILE_M) > 0.01 || Math.abs(rot[0][7] - i.footprint[1] / TILE_M) > 0.01;
+  }).map((i) => i.id);
+  check('pixel view: sprites cover the catalog footprints in four turns', misfit.length === 0, misfit.join(', '));
+
   const token = readFileSync(path.join(dirs.data, 'owner-token'), 'utf8').trim();
   const wsUrl = (t) => `ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(t)}`;
   const rejected = await connect(wsUrl('not-the-token')).then(() => null, (err) => err.code);

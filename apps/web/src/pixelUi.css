@@ -1,0 +1,166 @@
+/* The Pixel view's interface: the HUD and every panel opened from it, dressed like a pixel-art hotel game: dark floating cards
+   on the scene, light grey windows with blue title bars, black 1px borders and bevelled buttons, a toolbar along the bottom.
+   Everything here is scoped by `.pixel-ui` on the app root (App.tsx sets it only while the office is shown as pixels), so the
+   3D views keep the look styles.css gives them. Components keep their markup; this re-skins them through the shared tokens. */
+
+.pixel-ui {
+  --bg: #1d1d23;
+  --surface: #ececea; --surface-2: #dcdcd6; --surface-3: #cbcbc4; --glass: #ececea;
+  --border: #9a9a9a; --border-strong: #000;
+  --text: #111; --text-2: #333; --muted: #555;
+  --accent: #2f6f8f; --accent-text: #fff; --accent-soft: #cfe3ec;
+  --idle: #8a8f9c; --working: #2f9a45; --waiting: #d98a00; --error: #c9473b; --loss: #c9473b; --money: #2f9a45;
+  --money-soft: #d4ead8;
+  --radius-sm: 3px; --radius: 5px; --radius-lg: 7px;
+  --shadow-1: 0 3px 0 rgb(0 0 0 / 0.6); --shadow-2: 0 3px 0 rgb(0 0 0 / 0.6);
+  --focus: 0 0 0 1px #ffd23f, 0 0 0 2px #000;
+  color-scheme: light;
+  font: 12px/1.4 Verdana, Tahoma, sans-serif;
+  scrollbar-color: #5c5c68 #1d1d23;
+}
+.pixel-ui * { scrollbar-width: thin; scrollbar-color: #7c7c86 transparent; }
+.pixel-ui h2 { font-size: 14px; }
+.pixel-ui h3 { letter-spacing: 0.04em; }
+
+/* ---------- the HUD: dark cards floating over the scene */
+.pixel-ui :is(.status-card, .hud-corner, .voice-bar, .voice-hint, .decor-bar) {
+  --surface: #26262e; --surface-2: #3c3c46; --surface-3: #4a4a56; --border: #000; --border-strong: #000;
+  --text: #fff; --text-2: #e0e0ea; --muted: #b9b9c6; --accent-soft: #2b4a5a; --money-soft: #243b2c;
+  color: var(--text);
+}
+.pixel-ui :is(.status-card, .menu-btn, .hud-corner .seg, .voice-bar, .voice-hint, .decor-bar) {
+  background: rgb(28 28 34 / 0.92); backdrop-filter: none;
+  border: 1px solid #000; box-shadow: inset 0 0 0 1px #3c3c46; border-radius: 6px;
+}
+.pixel-ui .status-card { padding: 8px 10px 10px; }
+.pixel-ui .voice-bar { background: #1d1d23; border-radius: 6px; box-shadow: inset 0 1px 0 #3c3c46; }
+.pixel-ui .voice-hint { border-radius: 6px; }
+.pixel-ui .menu-btn { height: 34px; font-size: 12px; font-weight: 700; padding: 0 12px; }
+.pixel-ui .menu-btn:hover, .pixel-ui .menu-btn.open { background: #3c3c46; border-color: #000; }
+.pixel-ui .hud-corner .seg { padding: 3px; }
+.pixel-ui .place-text strong { font-size: 14px; }
+.pixel-ui .place:hover:not(:disabled) { background: #3c3c46; }
+.pixel-ui .level-badge.large { width: 34px; height: 34px; font-size: 13px; border: 1px solid #000; border-radius: 4px; box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.3); }
+.pixel-ui .level-badge { border-radius: 3px; }
+.pixel-ui :is(.staff-chip, .pill, .chip, .badge, .branch) { border-radius: 3px; }
+.pixel-ui .count-badge { min-width: 16px; height: 16px; padding: 0 4px; border: 1px solid #000; border-radius: 8px; background: #e2382b; color: #fff; font-size: 10px; }
+.pixel-ui .pixel-zoom { font: 700 11px Verdana, Tahoma, sans-serif; }
+
+/* the meters and every bar: a white slot with a black border, a flat fill */
+.pixel-ui .bar, .pixel-ui .hq-cap-bar, .pixel-ui .share-bar { height: 10px; border-radius: 0; background: #fff; border: 1px solid #000; }
+.pixel-ui .bar > div, .pixel-ui .hq-cap-bar > div, .pixel-ui .share-bar > span { border-radius: 0; background: #5ee06a; }
+.pixel-ui .meter.warm .bar { background: #fff; }
+.pixel-ui .meter.warm .bar > div { background: #ffd23f; }
+.pixel-ui .meter.hot .bar { background: #fff; }
+.pixel-ui .meter.hot .bar > div { background: #ff7b70; }
+.pixel-ui .meters .meter:nth-child(2) .bar > div { background: #8fd3ff; }
+.pixel-ui .hq-cash { border: 1px solid #000; border-radius: 4px; background: #243b2c; box-shadow: inset 0 0 0 1px #3c3c46; }
+.pixel-ui .hq-cash:hover:not(:disabled) { background: #2d4a37; }
+.pixel-ui .hq-cash-trend { border-radius: 3px; }
+
+/* ---------- windows: light grey bodies, black borders, a hard shadow */
+.pixel-ui :is(.modal, .panel, .popover, .note, .decor-drawer, .monitor, .screen-frame, .wb-overlay) {
+  background: #ececea; color: #111; backdrop-filter: none;
+  border: 1px solid #000; border-radius: 7px; box-shadow: 0 3px 0 rgb(0 0 0 / 0.6);
+}
+.pixel-ui .modal-backdrop, .pixel-ui .screen-overlay { background: rgb(8 8 14 / 0.55); }
+.pixel-ui .modal { padding: 22px 24px; overflow-x: hidden; }
+
+/* blue title bars */
+.pixel-ui .modal-head { margin: -22px -24px 16px; padding: 0 8px 0 12px; min-height: 30px; align-items: center; background: #2f6f8f; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; border-radius: 6px 6px 0 0; }
+.pixel-ui .modal-head h2 { font-size: 13px; color: #fff; text-shadow: 1px 1px 0 rgb(0 0 0 / 0.4); }
+.pixel-ui .modal-subtitle { color: #cfe3ec; font-size: 11px; margin-top: 0; }
+.pixel-ui .panel-head { align-items: center; padding: 6px 8px 6px 12px; background: #2f6f8f; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; border-radius: 6px 6px 0 0; color: #fff; }
+.pixel-ui .panel-head h2 { color: #fff; font-size: 13px; text-shadow: 1px 1px 0 rgb(0 0 0 / 0.4); }
+.pixel-ui .panel-head :is(.muted, .eyebrow) { color: #cfe3ec; }
+.pixel-ui .monitor { background: #1d1d23; padding: 0 12px 12px; }
+.pixel-ui .monitor-bar { margin: 0 -12px; padding: 4px 8px 4px 12px; min-height: 30px; background: #2f6f8f; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; border-radius: 6px 6px 0 0; margin-bottom: 8px; }
+.pixel-ui .monitor-screen { border-radius: 0; border: 1px solid #000; }
+.pixel-ui .popover::before, .pixel-ui .decor-drawer::before {
+  display: block; margin: -8px -8px 8px; padding: 0 12px; height: 24px; line-height: 23px; font-weight: 700; font-size: 12px; color: #fff; text-shadow: 1px 1px 0 rgb(0 0 0 / 0.4);
+  background: #2f6f8f; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; border-radius: 6px 6px 0 0;
+}
+.pixel-ui .main-menu::before { content: 'Menu'; }
+.pixel-ui .floor-picker::before { content: 'Floors'; }
+.pixel-ui .voice-panel::before { content: 'Voice'; margin: -12px -12px 0; }
+.pixel-ui .voice-panel .voice-head strong { display: none; }
+.pixel-ui .decor-drawer { padding: 10px 12px 12px; }
+.pixel-ui .decor-drawer::before { content: 'Decorate'; margin: -10px -12px 8px; }
+.pixel-ui .wb-bar { background: #2f6f8f; color: #fff; border-bottom: 1px solid #000; box-shadow: inset 0 1px 0 #5a9bbb; }
+
+/* toasts: the approval one is the yellow strip */
+.pixel-ui .note { border-left-width: 1px; background: #ececea; }
+.pixel-ui .note.tone-waiting { background: #ffd23f; }
+.pixel-ui .note.tone-success { background: #8fe39a; }
+.pixel-ui .note.tone-error { background: #ff9a90; }
+.pixel-ui .note :is(.note-body, .note-body strong) { color: #111; }
+
+/* ---------- buttons: a flat colour with a bevel under it and a highlight over it */
+.pixel-ui :where(button:not([class]), button.small:not(.ghost), button.danger:not(.ghost, .icon-btn), .pm-compose-btn, .fp-enter) {
+  background: #5ec16a; color: #fff; text-shadow: 1px 1px 0 #2a6e33; font-weight: 700;
+  border: 1px solid #000; border-radius: 5px; box-shadow: inset 0 -3px 0 #3a9446, inset 0 1px 0 #8fe39a;
+  transition: none;
+}
+.pixel-ui :where(button:not([class]), button.small:not(.ghost), button.danger:not(.ghost, .icon-btn)):disabled { background: #9ea39f; box-shadow: inset 0 -3px 0 #7d817e, inset 0 1px 0 #c3c7c3; text-shadow: none; opacity: 1; }
+.pixel-ui button.danger:not(.ghost, .icon-btn), .pixel-ui button.ghost.danger { background: #c9473b; color: #fff; text-shadow: 1px 1px 0 #6e231c; box-shadow: inset 0 -3px 0 #96322a, inset 0 1px 0 #ee7a6e; border-color: #000; }
+.pixel-ui button.ghost { background: #3c3c46; color: #fff; text-shadow: none; border: 1px solid #000; border-radius: 5px; box-shadow: inset 0 -3px 0 #26262e, inset 0 1px 0 #5c5c68; }
+.pixel-ui button.ghost:hover:not(:disabled) { background: #4a4a56; }
+.pixel-ui button.ghost.danger:hover:not(:disabled) { background: #d4574b; }
+.pixel-ui button.small { padding: 3px 9px; }
+.pixel-ui button.link { background: none; color: #2f6f8f; border: 0; box-shadow: none; text-shadow: none; text-decoration: underline; }
+.pixel-ui .icon-btn { background: #d0d0ca; color: #111; border: 1px solid #000; border-radius: 4px; box-shadow: inset 0 -2px 0 #9a9a94, inset 0 1px 0 #f4f4f0; }
+.pixel-ui .icon-btn:hover:not(:disabled) { background: #e2e2dc; color: #111; }
+.pixel-ui .icon-btn.danger:hover:not(:disabled) { background: #e8b9b3; color: #96322a; }
+.pixel-ui .icon-btn.close { width: 20px; height: 20px; font-size: 11px; font-weight: 700; background: #c9473b; color: #fff; box-shadow: inset 0 1px 0 #ee7a6e; }
+.pixel-ui .icon-btn.close:hover:not(:disabled) { background: #d4574b; color: #fff; }
+.pixel-ui .decor-bar .icon-btn { color: #fff; background: #3c3c46; box-shadow: inset 0 -2px 0 #26262e, inset 0 1px 0 #5c5c68; }
+.pixel-ui .decor-bar .icon-btn:hover:not(:disabled) { background: #4a4a56; color: #fff; }
+.pixel-ui .decor-bar .icon-btn.on { background: #2f6f8f; color: #fff; box-shadow: inset 0 -2px 0 #1d4b62, inset 0 1px 0 #5a9bbb; }
+.pixel-ui .decor-cash { border-radius: 3px; }
+
+/* switches and tabs */
+.pixel-ui .seg { border-radius: 5px; padding: 3px; background: #3c3c46; border: 1px solid #000; }
+.pixel-ui .seg button { background: #3c3c46; color: #fff; border: 1px solid #000; border-radius: 4px; box-shadow: inset 0 -2px 0 #26262e, inset 0 1px 0 #5c5c68; font-weight: 700; padding: 3px 10px; }
+.pixel-ui .seg button:hover:not(.active) { background: #4a4a56; }
+.pixel-ui .seg button.active, .pixel-ui .seg.icons button.active { background: #2f6f8f; color: #fff; box-shadow: inset 0 -2px 0 #1d4b62, inset 0 1px 0 #5a9bbb; }
+.pixel-ui .seg.icons button { width: 34px; height: 28px; font-size: 14px; }
+.pixel-ui .hud-corner .seg { background: rgb(28 28 34 / 0.92); border-radius: 6px; padding: 3px; gap: 3px; }
+.pixel-ui .tabs.inline { display: flex; padding: 0; gap: 2px; border-radius: 0; background: none; border-bottom: 1px solid #9a9a9a; }
+.pixel-ui .tabs.inline button { background: #cbcbc4; color: #111; border: 1px solid #9a9a9a; border-bottom: 0; border-radius: 5px 5px 0 0; margin-bottom: -1px; padding: 5px 12px; font-weight: 400; box-shadow: none; }
+.pixel-ui .tabs.inline button:hover:not(.active) { background: #dcdcd6; }
+.pixel-ui .tabs.inline button.active { background: #ececea; color: #111; font-weight: 700; box-shadow: none; }
+.pixel-ui .tabs.inline.segmented { display: grid; border-bottom: 0; gap: 4px; }
+.pixel-ui .tabs.inline.segmented button { border: 1px solid #000; border-radius: 4px; margin: 0; background: #cbcbc4; }
+.pixel-ui .tabs.inline.segmented button.active { background: #2f6f8f; color: #fff; }
+.pixel-ui .chip { border-radius: 3px; border-color: #9a9a9a; }
+.pixel-ui .chip.on { background: #2f6f8f; color: #fff; border-color: #000; }
+.pixel-ui .mic-btn { border: 1px solid #000; border-radius: 4px; background: #3c3c46; color: #fff; box-shadow: inset 0 -2px 0 #26262e, inset 0 1px 0 #5c5c68; font-weight: 700; }
+.pixel-ui .mic-btn:hover:not(:disabled) { background: #4a4a56; }
+.pixel-ui .mic-btn.armed { background: #2f6f8f; border-color: #000; box-shadow: inset 0 -2px 0 #1d4b62, inset 0 1px 0 #5a9bbb; }
+.pixel-ui .mic-btn.live, .pixel-ui .mic-btn.live:hover:not(:disabled) { background: #c9473b; border-color: #000; box-shadow: inset 0 -2px 0 #96322a, inset 0 1px 0 #ee7a6e; }
+.pixel-ui .voice-people-btn { border-radius: 4px; }
+.pixel-ui .voice-people-btn:hover:not(:disabled), .pixel-ui .voice-people-btn.open { background: #3c3c46; }
+.pixel-ui .swatch, .pixel-ui .swatch.on { border-radius: 3px; border: 1px solid #000; box-shadow: none; }
+.pixel-ui .swatch.on { outline: 2px solid #ffd23f; outline-offset: 1px; }
+
+/* the rows of menus and lists keep their flat look, on the grey */
+.pixel-ui .menu-item { border-radius: 4px; }
+.pixel-ui .menu-icon { border-radius: 4px; border: 1px solid #9a9a9a; background: #fff; }
+.pixel-ui .menu-item:hover .menu-icon, .pixel-ui .menu-item:focus-visible .menu-icon { background: #cfe3ec; }
+.pixel-ui .floor { border-radius: 4px; }
+.pixel-ui .card, .pixel-ui .decor-card, .pixel-ui .decor-preset, .pixel-ui .card-section, .pixel-ui .integration, .pixel-ui details.advanced, .pixel-ui fieldset { border-color: #9a9a9a; border-radius: 5px; box-shadow: none; }
+.pixel-ui .card { background: #fff; }
+.pixel-ui .column, .pixel-ui .decor-inspector, .pixel-ui .stat, .pixel-ui .hq-stat { border-radius: 5px; }
+.pixel-ui .decor-thumb { border-radius: 4px; }
+.pixel-ui .decor-card.active, .pixel-ui .decor-preset.active { box-shadow: 0 0 0 2px #2f6f8f; }
+
+/* ---------- inputs: white, a black border, a shaded top edge */
+.pixel-ui :is(input, select, textarea) { background: #fff; color: #111; border: 1px solid #000; border-radius: 5px; box-shadow: inset 0 2px 0 #d6d6d0; }
+.pixel-ui :is(input, select, textarea):focus { border-color: #000; box-shadow: inset 0 2px 0 #d6d6d0, var(--focus); }
+.pixel-ui :is(input[type='range'], input[type='checkbox'], input[type='radio'], input[role='switch']) { box-shadow: none; }
+.pixel-ui input[role='switch'] { border: 1px solid #000; border-radius: 3px; background: #9a9a9a; }
+.pixel-ui input[role='switch']::after { border-radius: 2px; box-shadow: none; top: 2px; left: 2px; }
+.pixel-ui input[role='switch']:checked { background: #5ec16a; }
+.pixel-ui kbd { border-radius: 3px; }
+.pixel-ui .msg.user { border-radius: 5px; border: 1px solid #000; }
+.pixel-ui .approval { border-radius: 5px; }
