@@ -22,6 +22,7 @@
     "join": "node packages/core/src/index.ts join",
     "typecheck": "tsc -p packages/core && tsc -p apps/web",
     "models": "blender --background --factory-startup --python assets/blender/build_assets.py -- --out apps/web/public/models",
+    "pixel": "python3 -B assets/pixel/build_assets.py --out apps/web/public/pixel",
     "smoke": "node scripts/smoke.mjs"
   },
   "overrides": {

@@ -1,0 +1,52 @@
+/* The Pixel view (pixel/PixelScene.tsx). Sprites come from public/pixel (assets/pixel builds them). */
+
+.pixel-scroll { position: absolute; inset: 0; overflow: auto; display: flex; background: #0b0b12; color: #fff; }
+.scene.decorating .pixel-scroll { padding-bottom: min(46vh, 380px); scroll-padding-bottom: min(46vh, 380px); }
+.pixel-note { margin: auto; color: #b9b9c6; }
+.pixel-stage { position: relative; flex: none; margin: auto; }
+.pixel-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; }
+.px-shell, .px-slot { position: absolute; left: 0; top: 0; }
+.px-shell { image-rendering: pixelated; }
+.px-slot { width: 0; height: 0; }
+.px-feet { position: absolute; left: 0; top: 0; pointer-events: none; shape-rendering: crispEdges; }
+
+/* sprite sheets */
+.px-furniture, .px-box, .px-agent { position: absolute; padding: 0; border: 0; background-color: transparent; }
+.px-furniture { background-image: var(--px-furniture); background-repeat: no-repeat; }
+.px-box svg { display: block; }
+.px-furniture, .px-box { pointer-events: none; }
+.px-hit, .px-fill { pointer-events: auto; cursor: pointer; }
+.px-hit:focus-visible { outline: 1px dashed #ffd23f; }
+.px-fill { position: absolute; inset: 0; padding: 0; border: 0; background: none; }
+.px-led { position: absolute; width: 2px; height: 2px; pointer-events: none; }
+.px-furniture.on, .px-box.on { filter: drop-shadow(1px 0 0 #ffd23f) drop-shadow(-1px 0 0 #ffd23f) drop-shadow(0 1px 0 #ffd23f) drop-shadow(0 -1px 0 #ffd23f); }
+.px-furniture.ghost, .px-box.ghost { opacity: 0.7; pointer-events: none; }
+.px-furniture.ghost.bad, .px-box.ghost.bad { filter: sepia(1) saturate(6) hue-rotate(-50deg); }
+
+/* staff: 40x72 frames, one look per 216 px of the sheet (the vertical position is set per agent) */
+.px-sheet { position: absolute; inset: 0; background-image: var(--px-agents); background-repeat: no-repeat; }
+.px-agent.dim { opacity: 0.55; }
+.px-idle { background-position-x: -160px; }
+.px-type { animation: px-type 0.5s steps(2) infinite; }
+.px-wave { animation: px-wave 0.7s steps(2) infinite; }
+.px-err { animation: px-err 1s steps(2) infinite; }
+@keyframes px-type { from { background-position-x: 0; } to { background-position-x: -80px; } }
+@keyframes px-wave { from { background-position-x: -80px; } to { background-position-x: -160px; } }
+@keyframes px-err { from { background-position-x: -200px; } to { background-position-x: -280px; } }
+.px-bubble {
+  position: absolute; left: 28px; top: 0; min-width: 14px; height: 13px; padding: 0 2px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid #000; border-radius: 4px; color: #111; font: 700 9px/1 Verdana, Tahoma, sans-serif;
+}
+.px-tag {
+  position: absolute; left: 50%; top: -12px; transform: translateX(-50%); white-space: nowrap; opacity: 0; pointer-events: none;
+  background: rgb(0 0 0 / 0.8); color: #fff; font: 8px Verdana, Tahoma, sans-serif; padding: 1px 4px; border-radius: 3px;
+}
+.px-agent:hover .px-tag, .px-agent:focus-visible .px-tag { opacity: 1; }
+.px-agent:hover .px-sheet { filter: brightness(1.12); }
+.px-agent:focus-visible { outline: 1px dashed #ffd23f; }
+
+.pixel-zoom {
+  position: absolute; right: 16px; top: 72px; z-index: 2;
+  padding: 6px 10px; border-radius: 6px; background: rgb(28 28 34 / 0.92); color: #fff; border: 1px solid #000; box-shadow: inset 0 0 0 1px #3c3c46; font-size: 12px;
+}
