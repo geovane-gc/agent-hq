@@ -17,7 +17,7 @@
 </div>
 
 Instead of juggling terminals, you run a company. Build a campus of studios, hire AI developers, hand out tasks on a
-whiteboard and walk up to anyone's desk to see exactly what they're doing. Every employee is a real
+whiteboard and walk up to anyone's desk to see exactly what they're doing. By default every employee is a real
 [Claude Code](https://claude.com/claude-code) session running in its own git worktree, and clicking their computer zooms
 into their monitor so you can type straight into their terminal.
 
@@ -34,6 +34,9 @@ into their monitor so you can type straight into their terminal.
   rendered with React Three Fiber.
 - **Two cameras**: an overview you can rotate, pan and zoom, and a first-person mode where you walk around with WASD,
   with collisions, a ceiling and a crosshair to use things.
+- **Pixel view**: a third view (👾) draws the current floor as isometric pixel art from the same world state, with its
+  own pixel-style windows and toolbar. Agents sit at their desks animated by their status; click one to open its
+  monitor, or click an empty desk to recruit. Decorate mode works there too.
 - **Living agents**: avatars type while their agent works, wave when it needs your approval, put their hands on their
   heads on errors and lean back when idle. Monitors scroll code or blink.
 - **Decorate mode**: a build mode for the owner (Menu → Decorate) with a catalog of 43 items in seven categories
@@ -62,6 +65,18 @@ into their monitor so you can type straight into their terminal.
   cleans up the worktree and keeps the branch for you to merge.
 - **Coordinators**: hire an agent as a coordinator and it plans work and delegates tasks to teammates through the built-in
   `agent-hq` MCP tools.
+- **Floor channel**: each floor has a `#launch` channel. Write `@Name` to prompt an agent, or write without a mention to
+  reach your coordinator on that floor. Busy agents keep prompts in a line and answer in the channel when they are free.
+  Agents post there and hand tasks to each other too.
+- **Workflows**: a floor's named list of steps, run by hand or daily or weekly at a set time. An agent step is a board
+  task for that agent, and an approval step waits until you click Approve or Reject.
+- **Providers and a backup model**: each agent runs on Claude Code, the Codex CLI or an OpenAI-compatible endpoint
+  (Ollama, LM Studio, vLLM or a hosted one). The boss can set a backup model per floor that takes over when an agent
+  hits its plan limit or cannot reach its provider. Describe an agent in one line and the host's Claude drafts it for
+  you to review before you hire it.
+- **Orchestration you can see**: a dotted beam with a parcel runs from the agent that gave a task to the one working on
+  it, speech bubbles show what agents say in the channel, name tags show each agent's provider (and BACKUP while on the
+  backup), and a toast asks you to answer workflow approvals.
 - **Persistent memory**: each agent keeps notes per project that survive tasks and restarts.
 - **Approvals or auto mode**: per agent, from "ask me before sensitive actions" to Claude Code's auto mode.
 - **Usage report**: tokens and API-equivalent cost per agent, project and day, plus your subscription's 5-hour and
@@ -94,8 +109,8 @@ into their monitor so you can type straight into their terminal.
 **Functional but incomplete.** The core loop the project sets out to deliver works end to end: hire agents, give them
 tasks on the board, run each one as a real Claude Code session in its own git worktree, watch and drive them from the 3D
 office, and play together in multiplayer. `npm run typecheck`, `npm run build` and the end-to-end smoke test
-(`npm run smoke`, 41/41 checks against a fake Claude CLI) pass. A few planned mechanics are still marked as TODOs in the
-code, and the app is only tested on Windows. Last commit: 2026-10-03.
+(`npm run smoke`, 168/168 checks against fake Claude and Codex CLIs and a fake OpenAI-compatible server) pass. A few
+planned mechanics are still marked as TODOs in the code, and the app is only tested on Windows. Last commit: 2026-12-16.
 
 Implemented ✅
 - 3D campus/office with overview and first-person cameras (`apps/web/src/office3d/`)
@@ -107,12 +122,20 @@ Implemented ✅
 - Excalidraw whiteboards, decorate mode, room/desk/building customization, career economy
 - Multiplayer via remote runners, proximity voice chat and meeting-room screen sharing
 - Electron desktop app and browser mode
+- Pixel view of the office floor (`apps/web/src/pixel/`, sprites from `assets/pixel/`)
+- Orchestration: floor channels, workflows with approval steps, Codex and OpenAI-compatible providers, a per-floor
+  backup model and the hand-off beams, bubbles and approval toast in both views (`channels.ts`, `workflows.ts`,
+  `packages/core/src/adapters/`, `apps/web/src/orchestrationView.ts`)
 
 Missing or partial 🚧
 - Economy "phase 2" bonuses: CI-green and no-revert payouts are configured but not applied (`packages/core/src/economy-config.ts`, `economy.ts`)
 - Room-style renovations are free in every mode; career pricing is not implemented (`packages/protocol/src/catalog.ts`)
 - macOS and Linux are supported by design but untested
 - No unit test suite; verification is the typecheck, build and smoke script
+- The Pixel view draws the office floor only: the campus, the balcony crew, other players' avatars and the board,
+  elevator and boss computer stay in the 3D views
+- Codex support follows the fake CLI: its JSONL events and Claude's limit wording are not checked against the real tools
+- No Gemini provider, and a running workflow has no stop button (rejecting its approval step stops it)
 
 ## Screenshots
 
@@ -129,10 +152,12 @@ Missing or partial 🚧
 - **Claude Code**, installed and logged in (`claude` on your PATH)
 - **git**, and projects hosted on **GitHub**; the [GitHub CLI](https://cli.github.com) (`gh auth login`) lets you create
   new repositories from the game
+- Optional: the **Codex CLI** (`npm i -g @openai/codex`, then `codex login`) for agents on Codex, and any
+  **OpenAI-compatible endpoint** for chat-only agents
 
-That's all. Blender, Unity, Figma and the other tools are only needed if you enable those integrations. Agent HQ never
-asks for or stores your Claude credentials: it drives the `claude` CLI you already installed, so usage counts against
-your own plan.
+That's all. Blender, Unity, Figma and the other tools are only needed if you enable those integrations. Python 3 with
+Pillow is only needed to regenerate the pixel sprites. Agent HQ never asks for or stores your Claude credentials: it
+drives the `claude` CLI you already installed, so usage counts against your own plan.
 
 Tested on Windows 11; macOS and Linux are supported by design (paths, shells and binary discovery are cross-platform).
 
@@ -155,6 +180,8 @@ when dependencies changed, and the window restarts when `apps/desktop` changes.
 | `npm run dev:web` / `npm run start:web` | The same in your browser: open the printed `?token=…` link |
 | `npm run join -- <host-url> --token <invite>` | Join a teammate's office as a runner (see [Multiplayer](#multiplayer)) |
 | `npm run models` | Regenerate the 3D models with Blender (optional) |
+| `npm run pixel` | Regenerate the Pixel view's sprites with Python 3 and Pillow (optional) |
+| `npm run smoke` | End-to-end test against the fakes in `scripts/` (no Claude, Codex or OpenAI account needed) |
 | `npm run typecheck` / `npm run build` | Type-check everything / build the web UI |
 
 The `?token=…` in the link makes you the office owner. Keep it private.
@@ -177,6 +204,17 @@ The `?token=…` in the link makes you the office owner. Keep it private.
 
 Walk mode: `W A S D` to move, `Shift` to run, mouse to look, click to use, `Esc` to release the mouse.
 Overview: drag to rotate, right-drag or `W A S D` to pan, wheel to zoom.
+Pixel view (👾 in the view switch): click an agent or an empty desk. In decorate mode, click an item to select it, `R`
+turns it, the arrow keys move it and `Delete` removes it.
+
+**Orchestration** (Menu → 🤝 Orchestration) has three tabs for the floor you are on:
+
+- **#launch**: the channel. `@Name` prompts that agent; a message without a mention goes to your coordinator on the
+  floor, if you have one, and is plain chat otherwise. You can only prompt agents that run on your Claude account.
+- **Workflows**: create a workflow (a project of the floor, a trigger, and agent or approval steps), then **Run now** or
+  let its schedule start it. Only the player a run is for can approve its steps.
+- **Agents**: change an agent's provider while it is free, turn on the floor's backup model (boss only), draft a new
+  agent from one line, and set up the OpenAI-compatible endpoint (base URL, model and an optional key).
 
 **Voice** lives in the bottom-right corner: the mic button (red **● Live** while it transmits), 📍 *Nearby* or 🌐
 *Everyone*, and the people list (devices, push-to-talk, per-player volume and mute). In proximity mode you hear players
@@ -215,6 +253,11 @@ free in Settings.
 | `--port` / `AGENT_HQ_PORT` | `4317` | |
 | `--host` / `AGENT_HQ_HOST` | `127.0.0.1` | Agents run commands on your machine: expose with care |
 | `AGENT_HQ_CLAUDE_PATH` | auto-detected | Path to the `claude` binary (a `.js`/`.mjs` path runs with Node, e.g. the test fake in `scripts/fake-claude.mjs`) |
+| `AGENT_HQ_CODEX_PATH` | auto-detected | Path to the `codex` binary (the smoke test points it at `scripts/fake-codex.mjs`) |
+| `AGENT_HQ_CLOCK_FILE` | real time | Tests only: a file whose number (ms) replaces the clock that workflow schedules follow |
+
+For tests, `node scripts/fake-openai.mjs` starts a fake OpenAI-compatible server; use the `http://127.0.0.1:<port>/v1`
+it prints as the endpoint.
 
 Voice and screen sharing go peer to peer (WebRTC). **Settings → General → Voice & screen sharing** (boss only) holds
 the proximity radius, the STUN servers (default: a public Google STUN server) and an optional **TURN** relay (URL,
@@ -225,6 +268,9 @@ they join voice. Every player connects to every other one, which works well up t
 On macOS, screen sharing needs the Screen Recording permission: **System Settings → Privacy & Security → Screen & System
 Audio Recording**, turn on Agent HQ (listed as **Electron** when run with `npm run dev`, or your browser), then restart
 it. The app offers to open that pane when the permission is missing.
+
+The OpenAI-compatible endpoint is set by the boss in Orchestration → Agents. Its key stays on the host. Only agents
+that run on the host's machine can use it.
 
 Integrations (MCP servers) are edited in **Settings → Integrations**. Each entry is a Claude Code `mcpServers` config
 plus the setup it needs (for example the Blender add-on or the Unity package).
@@ -237,6 +283,7 @@ packages/core       host server, orchestrator, runners, Claude Code adapters, ho
 apps/web            the game: React + Three.js (React Three Fiber) office, campus and HUD
 apps/desktop        the Electron app: starts the host server and shows the office
 assets/blender      the Blender script that generates every 3D model
+assets/pixel        the Python scripts that draw the Pixel view's sprites
 docs                architecture notes and screenshots
 ```
 
@@ -251,6 +298,17 @@ blender --background --factory-startup --python assets/blender/build_assets.py -
   --out apps/web/public/models --preview ./previews
 ```
 
+### Regenerating the pixel sprites
+
+The sprites in `apps/web/public/pixel` (three PNG sheets and `atlas.json`) are drawn by `assets/pixel/build_assets.py`.
+It needs Python 3 with Pillow (`pip install pillow`):
+
+```sh
+npm run pixel
+```
+
+The output is deterministic, so unchanged art leaves no diff.
+
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
 
 ## Security notes
@@ -259,7 +317,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
   the server to people you trust, and prefer a tunnel or reverse proxy with HTTPS.
 - Access is token-based: the owner token in `<data-dir>/owner-token`, one token per invite, and short-lived tokens for
   each agent's MCP tools.
-- Agent HQ never handles Claude credentials. Each player's agents use that player's own Claude Code login.
+- Agent HQ never handles Claude credentials. Each player's agents use that player's own Claude Code login, and Codex
+  agents use the login made with `codex login`.
+- Codex and the OpenAI-compatible endpoint cannot ask for approval, so an agent on them never gets more than its
+  permission mode allows. Codex runs in a read-only sandbox, a sandbox that can write only in its workspace, or with no
+  sandbox, following the mode. The OpenAI-compatible endpoint is chat only: it cannot read files or run commands.
+- The endpoint's key is stored on the host only. It is never broadcast to players or sent to a teammate's runner.
 - Voice: the mic is never on until you turn it on, and the HUD shows when it is live or your screen is shared. Audio
   and screens travel directly between players' computers, so players in voice together can see each other's IP
   address. Agents are never part of voice.
