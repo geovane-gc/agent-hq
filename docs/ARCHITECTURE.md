@@ -8,7 +8,9 @@
   Browser players, the Electron window, teammates' runners and agents' HQ tools all use one WebSocket endpoint and the
   types in `packages/protocol`.
 - **Agents run on their owner's machine.** Agent HQ never embeds Claude login and never uses subscription credentials
-  through the Agent SDK. It spawns each user's own `claude` binary on that user's computer.
+  through the Agent SDK. It spawns each user's own `claude` binary (or `codex`, logged in with `codex login`) on that
+  user's computer. The OpenAI-compatible endpoint is the exception: its key stays on the host, so only agents on the
+  host's machine use it.
 - **No compilers needed.** SQLite comes from `node:sqlite` and the build uses WebAssembly Rollup, so installs work
   without a C++ toolchain and under Windows Smart App Control. Terminals use the prebuilt, optional
   `@lydell/node-pty`; without it agents fall back to headless sessions and the boss terminal to a piped shell.
@@ -21,7 +23,10 @@ browser /  --ws->|  server.ts      auth: owner token, invites, agent tokens     
 Electron         |  orchestrator   commands, roles, dispatch, sessions, terminals    |
                  |  store + db     world state, SQLite persistence                   |
                  |  terminal       boss PTY (owner only)                             |
-                 |  LocalRunner -> claude (interactive TUI in a PTY) per agent       |
+                 |  channels       floor channels, each agent's line of prompts      |
+                 |  workflows      floor workflows, their runs, the schedule timer   |
+                 |  LocalRunner -> per agent: claude in a PTY, codex exec, or an     |
+                 |                 OpenAI-compatible chat API (host only)            |
                  |  RemoteRunner <-ws- teammate's `agent-hq join`                    |
                  +-------------------------------------------------------------------+
 claude --stdio--> hq-mcp.ts --ws--> host          (board tools for agents/coordinators)
@@ -31,6 +36,10 @@ claude --hooks--> hq-hook.ts --http--> runner     (agent status, usage, rate lim
 The customization catalog (every decoration, desk option, room style and theme, with prices) is data in
 `packages/protocol/src/catalog.ts`, shared by the host (validation, prices) and the web app (one 3D builder per item in
 `apps/web/src/office3d/decor/items.ts`). The color and appearance palettes live there too.
+
+What each agent provider can do (approvals, tools, HQ MCP tools, terminal, resume, the permission modes it honors) is
+the `PROVIDERS` table in `packages/protocol/src/providers.ts`. The host enforces it when a session starts and the web
+app shows it, so both read the same table.
 
 ### packages/core
 
@@ -47,7 +56,14 @@ The customization catalog (every decoration, desk option, room style and theme, 
 | `adapters/claude-code.ts` | Binary discovery (a `.js`/`.mjs` `AGENT_HQ_CLAUDE_PATH`, like the test fake `scripts/fake-claude.mjs`, runs with Node) and the headless `claude -p` stream-json fallback |
 | `adapters/env.ts` | Strips inherited Claude Code session variables from spawned processes |
 | `hooks/hq-hook.ts` | Hook/statusline command that forwards events to the runner |
-| `mcp/hq-mcp.ts` | Stdio MCP server giving agents `list_team`, `list_projects` and `list_tasks`; coordinators also get `create_task` and `assign_task` |
+| `mcp/hq-mcp.ts` | Stdio MCP server giving agents `list_team`, `list_projects`, `list_tasks`, `post_to_channel` and `hand_off_task`; coordinators also get `create_task` and `assign_task`. Claude Code agents only |
+| `adapters/codex.ts` | Drives the `codex` CLI: one `codex exec --json` process per turn, resuming the thread on later turns. Binary discovery (`AGENT_HQ_CODEX_PATH`, then PATH) and the sandbox per permission mode |
+| `adapters/openai-compatible.ts` | Chat completions against the endpoint in settings (base URL, model, key). No tools; the conversation is kept in memory, so a new session starts over |
+| `adapters/failure.ts` | Reads a provider's error text or HTTP status as a plan limit, an unreachable provider or neither; only the first two switch an agent to its floor's backup |
+| `channels.ts` | Floor channels: one `channel` entity per floor (`#launch`), messages in the `channel_messages` table, `@Name` parsing, and each agent's line of queued prompts |
+| `workflows.ts` | Floor workflows and their runs (`workflow` and `workflow_run` entities): validation, the schedule timer, moving a run from step to step, approval gates |
+| `agent-draft.ts` | `draft_agent`: the host's `claude -p`, with no tools, turns one line into a name, role, instructions and provider; a template fills the same fields when Claude is missing or its answer is unusable |
+| `config.ts` | Flags and env vars, the owner token, and `now()`: the clock workflow schedules follow (`AGENT_HQ_CLOCK_FILE` replaces it in tests) |
 | `integrations.ts` | Default optional MCP catalog and the Windows `cmd /c` wrapping for npx/uvx |
 | `terminal.ts` | Boss terminal |
 | `offices.ts` | Offices as separate saves (`<data>/offices.json`, one data dir each; a pre-offices install becomes the sandbox save "My office"). Opens one at a time and switches in-process; also answers the host commands (offices, ledger) |
@@ -85,6 +101,14 @@ The customization catalog (every decoration, desk option, room style and theme, 
 | `office3d/WhiteboardStand.tsx` | A drawing whiteboard in the world (easel or wall), showing its board's live thumbnail; placeable anywhere, bound to a board id or a spot |
 | `components/MailClient.tsx` | The mail client on every office computer (boss computer, an agent's monitor, the menu): folders, conversations, compose with recipient autocomplete, agent reports |
 | `portrait.ts`, `components/Portrait.tsx` | Character "photos": the 3D character's head and shoulders rendered with one shared offscreen WebGL renderer, cached per look as data URLs (memory + localStorage), initials while loading |
+| `pixel/PixelScene.tsx` | The Pixel view: the current floor as isometric sprites. Sprites are DOM elements in painter's order, so they take clicks, focus and CSS animation; only the room shell is a canvas. Hand-off beams are an SVG layer over the room |
+| `pixel/layout.ts` | Pure function from the world to tiles, and the isometric maths between tiles and screen pixels. `TILE_M` (0.8 m per tile) must equal the one in `assets/pixel/common.py` |
+| `pixel/atlas.ts`, `pixel/look.ts` | The types of `public/pixel/atlas.json`, and the tables that map statuses and catalog items to sprites |
+| `pixel.css`, `pixelUi.css` | The scene's sprites and animations, and the pixel-style chrome. `App.tsx` sets `.pixel-ui` on the app root only while the office is shown as pixels; `pixelUi.css` re-skins the HUD and panels through the shared CSS tokens under that class |
+| `components/Orchestration.tsx`, `Workflows.tsx`, `Agents.tsx` | The Orchestration panel (Menu → Orchestration): the channel, the Workflows tab and editor, and the Agents tab (providers, the floor's backup, drafting an agent, the endpoint) |
+| `orchestrationView.ts` | Pure functions over the world, shared by both views: `beamsOf` (hand-offs in flight), `speechOf`, `providerNow` and `providerTag`, and `gatesFor` (approvals waiting for you). The smoke test calls them without a browser |
+| `speech.ts` | `useSpeech`: bubbles for agents' channel messages that arrive while the office is on screen, at most three, each removed when its animation ends |
+| `office3d/Beams.tsx` | Hand-off beams in 3D: a dotted arc between desks with a parcel moving along it |
 | `components/*` | Other HUD panels: board, forms, history and settings, team and invites, usage, boss terminal |
 
 3D models (characters, furniture, trees) are generated by `assets/blender/build_assets.py` and committed as
@@ -92,6 +116,12 @@ The customization catalog (every decoration, desk option, room style and theme, 
 (Blender 4.2+ on PATH). The character is rigged with six clips: Stand, Walk, SitIdle, SitType, SitWave and SitError, and
 has optional `Outfit_Suit*` pieces (the boss wears them). Materials named Skin, Hair, Shirt, Upholstery and Accent are
 recolored per instance, and the monitor's Screen material is replaced with the live screen.
+
+The Pixel view's sprites are drawn by `assets/pixel/build_assets.py` (Python 3 with Pillow; `npm run pixel`) and
+committed as `apps/web/public/pixel/{agents,furniture,room}.png` plus `atlas.json`, which locates every sprite. The
+output is deterministic. Every catalog item has sprites in four quarter turns, sized to the footprint placement checks.
+Tiles are 2:1 isometric, 64×32 px and `TILE_M` metres wide. An agent's sprite sheet comes from hashing its id over eight
+sheets, not from its 3D look. The view mode (`iso`, `first` or `pixel`) is kept in the `hq-camera` local storage key.
 
 ## Agent sessions
 
@@ -121,6 +151,38 @@ claude [initial prompt] --settings <hooks + statusline> --append-system-prompt <
 When the PTY module can't load, sessions run as `claude -p --input-format stream-json --output-format stream-json
 --permission-prompt-tool stdio …`. Permission requests become approval cards in the agent's chat panel, `result`
 messages end turns, and `rate_limit_event`s feed the meters.
+
+### Other providers
+
+An agent's `adapter` is `claude-code` (the default), `codex` or `openai-compatible`, picked on hire and changed with
+`update_agent` while the agent is free (the old session ends and the agent's model is cleared). Repo agents always run
+on Claude Code. Neither of the other two providers can stop to ask a player, so `sessionMode` in
+`packages/protocol/src/providers.ts` gives the session the most open mode the provider honors that is not more open than
+the agent's own. Approvals, the HQ MCP tools and the terminal stay Claude Code only, so these agents' monitors show the
+chat view.
+
+- **Codex**: `codex exec --json --skip-git-repo-check -C <worktree> -s <sandbox> [-m model] [resume <thread>] -`, one
+  process per turn, with the prompt on stdin. The first prompt of a thread carries the system prompt, since Codex has no
+  flag for it. `plan` and `manual` run `read-only`, `acceptEdits` and `auto` run `workspace-write`, and
+  `bypassPermissions` runs `danger-full-access`. The host checks `codex --version` to report whether Codex is ready; a
+  teammate's machine reports a missing install when a session starts.
+- **OpenAI-compatible**: chat completions against `Settings.endpoint` (base URL and model; `hasKey` only says a key is
+  saved). The owner sets it with `set_endpoint`. The key is kept in the office database's key-value table
+  (`endpointKey`), out of the broadcast settings, and is passed only to sessions on the host's own runner, so agents on
+  a teammate's runner cannot use this provider. Sessions have no tools and run in `plan`.
+- **Ready or not**: the `providers` event carries each provider's status on the host (ready, version, problem). Hiring
+  on a provider that is not ready fails with its problem. Assigning and prompting fail when neither the agent's provider
+  nor its floor's backup can run.
+
+### Backup model
+
+`Floor.backup` is a provider or `null` (off), set by the owner with `update_floor` and accepted only when it is ready on
+the host. `adapters/failure.ts` sorts a failed turn's error as `limit` (plan or rate limit, HTTP 429 or 402) or
+`unreachable` (connection errors, HTTP 502 to 504); Claude Code's own "limit reached" message counts as a limit only
+when it is a short final message that starts that way. On either one, and when the floor has a backup different from
+the agent's provider, the host sets `Agent.backupUntil` to 30 minutes ahead, posts a `backup` notice in the floor
+channel and runs the same prompt again on the backup. A backup session uses that provider's default model. The
+agent's provider is tried again for the first turn after `backupUntil`. Repo agents never switch.
 
 ## Whiteboards
 
@@ -161,6 +223,61 @@ a process's working directory) and removes the worktree if it is clean.
 Auto-dispatch: idle non-coordinator agents take the oldest unassigned `todo` task whose project is on their floor, but
 never interrupt a free conversation someone is watching. Tasks assigned to a busy agent wait in that agent's queue.
 
+## Orchestration
+
+Floors coordinate their agents through a channel, workflows and the providers above. Channels and workflows live in
+the office database and survive a host restart.
+
+### Floor channels
+
+- **Data**: one `channel` entity per floor, named `launch`, created with the floor and deleted with it. Messages go to
+  the `channel_messages` table (author, body, an optional typed `notice`, and one delivery per prompted agent with
+  status `queued`, `working`, `done` or `failed`). The snapshot carries the last 100 messages per channel; events are
+  `channel`, `channel_removed` and `channel_message`. A message is limited to 4,000 characters.
+- **Prompting** (`post_channel_message`): `@Name` (names can contain spaces, matched ignoring case) prompts those
+  agents of the floor. With no mention, the first coordinator on the sender's account takes it; otherwise the message
+  is chat. Unknown `@words` get a system reply. Prompting follows the board-work account rule (`assertCanAssign`).
+  Agents' replies are never parsed for mentions, so two agents cannot ping each other in a loop.
+- **Lines**: a delivery still `queued` is the agent's line, kept across restarts. `drainChannels` gives each free agent
+  the oldest prompt in its line after board tasks are dispatched. The agent's last message of that turn is posted as
+  the reply; an error or an interrupt posts a system message and marks the delivery `failed`.
+- **Agents' tools**: `post_to_channel` posts without prompting anyone. `hand_off_task` posts a message with a `handoff`
+  notice that prompts a teammate of the same floor by name, under the same account rule.
+- **Notices**: `handoff`, `workflow` (a run started, finished, stopped, or waits at an approval step) and `backup`.
+
+### Workflows
+
+- **Data**: `workflow` entities (floor, owner, name, one project of the floor for its tasks, trigger, 1 to 20 steps)
+  and `workflow_run` entities (who it runs for, status, each step's state and task). Commands are `create_workflow`,
+  `update_workflow`, `remove_workflow`, `run_workflow` and `resolve_workflow_approval`; events are `workflow`,
+  `workflow_removed` and `workflow_run`. Only the workflow's owner or the boss can change or delete it. A manual run is
+  for the player who started it, and a scheduled run for the workflow's owner.
+- **Triggers**: `manual`, `daily` at `HH:MM`, or `weekly` on a weekday at `HH:MM`, on the host's local clock. A timer
+  checks every 5 s. Times missed while the host was off are not made up. `Config.now()` is that clock, and
+  `AGENT_HQ_CLOCK_FILE` swaps it for a number read from a file so the smoke test can move time.
+- **Steps**: an agent step puts a board task on that agent through the normal assign path. The step is done when the
+  task reaches `review` or `done`; a failed or deleted task stops the run. An agent step that follows another agent's
+  step posts a `handoff` notice, without queueing a channel prompt. An approval step waits (`waiting`) until the player
+  the run is for approves or rejects it; nobody answers for them and agents cannot. A gate is identified by run id and
+  step index, so a stale click answers nothing else. Reject stops the run.
+- **Limits**: one run per workflow at a time, and only the latest run of each workflow is kept. A running run can be
+  stopped only by rejecting an approval step, deleting its workflow, or removing its floor or project.
+
+### In the office views
+
+Both views read the same pure functions in `apps/web/src/orchestrationView.ts`, recomputed from snapshot events (no
+polling):
+
+- **Beams**: `beamsOf` lists a hand-off while the receiver works on it: a channel `handoff` whose delivery is `working`,
+  or a running workflow step whose task is `in_progress` (from the agent step before it). Pixel draws a dotted SVG line
+  with a parcel; 3D draws a dotted arc between desks (`office3d/Beams.tsx`).
+- **Speech**: `speechOf` and `useSpeech` turn agents' channel messages that arrive while the office is on screen into
+  bubbles (Pixel) or labels (3D), cut to 46 characters, at most three at once.
+- **Provider tag**: `providerTag` shows the provider an agent works on now beside its name, flagged BACKUP while
+  `backupUntil` is ahead. The flag clears on the next render after that time, with no timer.
+- **Approvals**: `gatesFor` lists the waiting approval steps of runs that are for you. The HUD shows a toast with
+  Approve and Reject, and the menu's Orchestration entry shows their count.
+
 ## Multiplayer model
 
 - **Identity**: the owner token lives in `<data>/owner-token`; the owner is the **boss**. Invites create **manager**
@@ -187,7 +304,8 @@ never interrupt a free conversation someone is watching. Tasks assigned to a bus
 - **Work belongs to the account too**: board tasks can only be handed to agents running on the assigner's account
   (`assign_task`, `create_task` with an assignee, a coordinator's MCP tools: the coordinator's own player's account).
   Auto-dispatch gives an open task only to agents running on the account of whoever created it (for a task created by
-  a coordinator, its player), and repo agents never pick up open tasks.
+  a coordinator, its player), and repo agents never pick up open tasks. Channel prompts, `hand_off_task` and workflow
+  agent steps follow the same rule.
 - **Takeover**: `take_over_agent` moves an agent's work to the caller's machine and account. With the boss's
   `takeoverPolicy: 'approval'` (the default) it first files a `TakeoverRequest` that the player whose account runs the
   agent approves or denies (`respond_takeover`); it stays pending while they are away and the requester can cancel it.
@@ -289,5 +407,11 @@ use the commands.
   voice together can see each other's IP addresses.
 - Remote runners need a reachable git `origin` (or a `--repo` mapping) for each project they work on.
 - If the host process is killed abruptly (not closed), agent Claude Code processes can outlive it.
+- Codex support is built against `scripts/fake-codex.mjs`: its JSONL event shapes, and Claude Code's limit messages,
+  are not verified against the real tools. There is no Gemini provider.
+- The OpenAI-compatible provider only runs agents on the host's machine, and keeps its conversation in memory only.
+- Workflow runs have no stop button, and schedules missed while the host was off are skipped.
+- The Pixel view draws the office floor only: no campus, balcony crew or other players' avatars, and the task board,
+  elevator and boss computer are used from the 3D views.
 - An SSH port forward to the host looks local, so the browser folder dialog would open on the host's screen. Tunnels
   and proxies that add forwarding headers are refused.
