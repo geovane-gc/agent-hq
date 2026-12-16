@@ -46,6 +46,22 @@
 .px-agent:hover .px-sheet { filter: brightness(1.12); }
 .px-agent:focus-visible { outline: 1px dashed #ffd23f; }
 
+/* orchestration: a hand-off beam with its parcel, a speech bubble rising from an agent, the backup flag */
+.px-beams { position: absolute; left: 0; top: 0; pointer-events: none; shape-rendering: crispEdges; }
+.px-beam { stroke: #ffd23f; stroke-width: 2; stroke-dasharray: 4 4; animation: px-beam 0.6s linear infinite; }
+@keyframes px-beam { to { stroke-dashoffset: -8; } }
+.px-say { position: absolute; width: 0; height: 0; pointer-events: none; }
+.px-say-in {
+  position: absolute; left: 0; bottom: 0; transform: translateX(-50%); white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+  background: #fff; color: #111; border: 1px solid #000; border-radius: 8px; padding: 3px 8px; font: 9px Verdana, Tahoma, sans-serif; box-shadow: 0 2px 0 rgb(0 0 0 / 0.5);
+  animation: px-say 9s steps(30) forwards;
+}
+@keyframes px-say { 0% { margin-bottom: -10px; opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { margin-bottom: 30px; opacity: 0; } }
+.px-backup {
+  position: absolute; left: 28px; top: 15px; padding: 0 3px; height: 10px; display: flex; align-items: center; pointer-events: none;
+  background: #ff9f1a; color: #111; border: 1px solid #000; border-radius: 3px; font: 700 7px/1 Verdana, Tahoma, sans-serif; text-transform: uppercase;
+}
+
 .pixel-zoom {
   position: absolute; right: 16px; top: 72px; z-index: 2;
   padding: 6px 10px; border-radius: 6px; background: rgb(28 28 34 / 0.92); color: #fff; border: 1px solid #000; box-shadow: inset 0 0 0 1px #3c3c46; font-size: 12px;

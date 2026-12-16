@@ -4,7 +4,8 @@ import { PROVIDERS } from '@agent-hq/protocol/providers';
 import { COORDINATOR, levelProgress, modelLabel, STATUS_ICON, STATUS_LABEL } from '../agentUtil.ts';
 import { client, run, useClient } from '../api.ts';
 import { ago, initials, int, humanize, stamp, toolFields, toolLabel } from '../format.ts';
-import { limits, providerNow } from './Agents.tsx';
+import { limits } from './Agents.tsx';
+import { providerNow } from '../orchestrationView.ts';
 import { AgentModal, PERMISSION_MODES } from './forms.tsx';
 
 /** The recognizable parts of a tool call (command, file…), then the raw input on demand. */

@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import type { Agent, AgentAdapterKind, AgentDraft, Floor, PermissionMode, Snapshot } from '@agent-hq/protocol';
 import { PROVIDER_KINDS, PROVIDERS, sessionMode } from '@agent-hq/protocol/providers';
 import { run } from '../api.ts';
+import { providerNow } from '../orchestrationView.ts';
 import { randomAgentName } from '../names.ts';
 import { HiringFeeNote } from './Finance.tsx';
 import { PERMISSION_MODES } from './forms.tsx';
@@ -18,12 +19,6 @@ export function limits(agent: Agent): string | null {
 }
 
 const isReady = (world: Snapshot, kind: AgentAdapterKind) => world.providers.find((p) => p.kind === kind)?.ready ?? false;
-
-/** The provider an agent works on now: its floor's backup while the backup has its turns. */
-export function providerNow(agent: Agent, floor: Floor | undefined, now = Date.now()): { kind: AgentAdapterKind; onBackup: boolean } {
-  const onBackup = !!floor?.backup && agent.backupUntil !== null && now < agent.backupUntil;
-  return { kind: onBackup ? floor!.backup! : agent.adapter, onBackup };
-}
 
 function ProviderPill({ agent, floor }: { agent: Agent; floor: Floor }) {
   const { kind, onBackup } = providerNow(agent, floor);

@@ -3,7 +3,9 @@ import type { Agent, AgentStatus, Building, Floor, ID, LedgerEntry, Snapshot, Ta
 import { BUILDING_ICONS } from '@agent-hq/protocol/catalog';
 import { STATUS_LABEL } from '../agentUtil.ts';
 import { floorLabel, humanize, initials, toolLabel, usd } from '../format.ts';
+import { run } from '../api.ts';
 import { NOTICE_EVENT, type HudNotice } from '../notify.ts';
+import { gatesFor } from '../orchestrationView.ts';
 import { CashBadge, openFinances } from './Finance.tsx';
 import { onPlayerMail } from './MailClient.tsx';
 import { UserPortrait } from './Portrait.tsx';
@@ -211,6 +213,8 @@ interface Note {
   title: string;
   text?: string;
   action?: { label: string; run: () => void };
+  /** A second, quieter choice beside `action` (Reject next to Approve). */
+  secondary?: { label: string; run: () => void };
 }
 
 function NoteCard({ note, onDismiss }: { note: Note; onDismiss: () => void }) {
@@ -224,6 +228,7 @@ function NoteCard({ note, onDismiss }: { note: Note; onDismiss: () => void }) {
         {note.text && <span title={note.text}>{note.text}</span>}
       </div>
       {note.action && <button className="small" onClick={note.action.run}>{note.action.label}</button>}
+      {note.secondary && <button className="small ghost" onClick={note.secondary.run}>{note.secondary.label}</button>}
       <button className="icon-btn" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">✕</button>
     </div>
   );
@@ -345,9 +350,24 @@ export function Notifications(props: {
       };
     });
 
+  // A workflow waiting at an approval: only the player the run is for is asked, and answers here.
+  const gates: Note[] = gatesFor(world).map((g) => {
+    const floor = world.floors.find((f) => f.id === g.floorId);
+    const answer = (decision: 'approve' | 'reject') => run('resolve_workflow_approval', { runId: g.runId, step: g.step, decision }).catch(() => {});
+    return {
+      id: `gate-${g.runId}-${g.step}`,
+      tone: 'waiting',
+      icon: '🤝',
+      title: `${g.workflow} needs your OK`,
+      text: `${g.title}${floor ? ` · ${floorLabel(floor.level)} ${floor.name}` : ''}`,
+      action: { label: 'Approve', run: () => answer('approve') },
+      secondary: { label: 'Reject', run: () => answer('reject') },
+    };
+  });
+
   // A mail card goes away once that report is read.
   const unreadMail = new Set(world.mail.filter((m) => !m.read).map((m) => `mail-${m.id}`));
-  const visible = [...approvals.filter((n) => !dismissed.has(n.id)), ...events.filter((n) => !n.id.startsWith('mail-') || unreadMail.has(n.id))];
+  const visible = [...[...approvals, ...gates].filter((n) => !dismissed.has(n.id)), ...events.filter((n) => !n.id.startsWith('mail-') || unreadMail.has(n.id))];
   if (!visible.length) return null;
   return (
     <div className="notes" aria-live="polite">
@@ -355,7 +375,7 @@ export function Notifications(props: {
         <NoteCard
           key={n.id}
           note={n}
-          onDismiss={() => n.id.startsWith('approval-')
+          onDismiss={() => /^(approval|gate)-/.test(n.id)
             ? setDismissed((s) => new Set(s).add(n.id))
             : setEvents((list) => list.filter((x) => x.id !== n.id))}
         />

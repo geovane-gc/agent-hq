@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Agent, AgentStatus, DeskStyle, Task } from '@agent-hq/protocol';
+import type { Speech } from '../orchestrationView.ts';
 import { COORDINATOR, hash01, level, STATUS_ICON, STATUS_LABEL } from '../agentUtil.ts';
 import { useClient } from '../api.ts';
 import { accountOf, planLabel } from '../components/Accounts.tsx';
@@ -60,8 +61,8 @@ function useScreenMaterial(status: AgentStatus) {
   return material;
 }
 
-function Bubble({ agent, task, gamification, selected, onClick }: {
-  agent: Agent; task: Task | undefined; gamification: boolean; selected: boolean; onClick: () => void;
+function Bubble({ agent, task, gamification, selected, provider, onClick }: {
+  agent: Agent; task: Task | undefined; gamification: boolean; selected: boolean; provider: { label: string; onBackup: boolean } | undefined; onClick: () => void;
 }) {
   const icon = STATUS_ICON[agent.status];
   // Whose Claude account (and plan) this computer runs on.
@@ -77,6 +78,11 @@ function Bubble({ agent, task, gamification, selected, onClick }: {
           {gamification && <em> Lv{level(agent.xp)}</em>}
           {agent.isManager && <em title={COORDINATOR.label}> ★</em>}
           <small>{agent.activity ? humanize(agent.activity) : (agent.status === 'offline' ? 'Away' : task?.title ?? STATUS_LABEL[agent.status])}</small>
+          {provider && (
+            <small className={`tag-provider ${provider.onBackup ? 'backup' : ''}`} title={provider.onBackup ? `Working on its backup model, ${provider.label}` : undefined}>
+              {provider.onBackup ? `⚡ backup · ${provider.label}` : provider.label}
+            </small>
+          )}
           {player && (
             <small className="tag-account" title={account?.email ?? account?.label ?? 'Default login'}>
               🔑 {player.name}{account?.plan ? ` · ${planLabel(account.plan)}` : ''}
@@ -97,6 +103,11 @@ export function Workstation(props: {
   selected: boolean;
   gamification: boolean;
   canRecruit: boolean;
+  /** The provider the agent works on now, and whether that is its floor's backup. */
+  provider?: { label: string; onBackup: boolean };
+  /** What the agent just said in the channel, as a bubble until it ends. */
+  said?: Speech;
+  onSaid?: (id: string) => void;
   /** Desk upgrades (decorate mode); null = the basic desk. */
   deskStyle?: DeskStyle | null;
   onSelect: () => void;
@@ -125,7 +136,14 @@ export function Workstation(props: {
         </mesh>
       )}
       {agent ? (
-        <Bubble agent={agent} task={props.task} gamification={props.gamification} selected={props.selected} onClick={props.onSelect} />
+        <>
+          <Bubble agent={agent} task={props.task} gamification={props.gamification} selected={props.selected} provider={props.provider} onClick={props.onSelect} />
+          {props.said && (
+            <Label position={[0, 2.9, 0]} center distanceFactor={14} zIndexRange={[19, 0]}>
+              <div key={props.said.id} className="speech" onAnimationEnd={() => props.onSaid?.(props.said!.id)}>{props.said.text}</div>
+            </Label>
+          )}
+        </>
       ) : props.canRecruit ? (
         <Label position={[0, 1.2, 0]} center distanceFactor={14} zIndexRange={[20, 0]}>
           <button className="tag recruit" onClick={props.onRecruit}>＋ Recruit</button>
