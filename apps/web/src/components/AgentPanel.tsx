@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { Approval, ID, Snapshot, TranscriptEntry } from '@agent-hq/protocol';
+import { PROVIDERS } from '@agent-hq/protocol/providers';
 import { COORDINATOR, levelProgress, modelLabel, STATUS_ICON, STATUS_LABEL } from '../agentUtil.ts';
 import { client, run, useClient } from '../api.ts';
 import { ago, initials, int, humanize, stamp, toolFields, toolLabel } from '../format.ts';
+import { limits, providerNow } from './Agents.tsx';
 import { AgentModal, PERMISSION_MODES } from './forms.tsx';
 
 /** The recognizable parts of a tool call (command, file…), then the raw input on demand. */
@@ -123,6 +125,7 @@ export function AgentPanel(props: { world: Snapshot; agentId: ID; onClose: () =>
   // Repo agents come with the repository: they can't be fired.
   const canFire = agent.kind !== 'repo' && (mine || props.world.you.role === 'owner');
   const xp = levelProgress(agent.xp);
+  const provider = providerNow(agent, props.world.floors.find((f) => f.id === agent.floorId));
   const permission = PERMISSION_MODES.find((m) => m.value === agent.permissionMode)?.label ?? agent.permissionMode;
   const integrations = agent.integrations.map((id) => props.world.settings.integrations.find((i) => i.id === id)?.name ?? id);
 
@@ -164,8 +167,12 @@ export function AgentPanel(props: { world: Snapshot; agentId: ID; onClose: () =>
             {task ? <>{task.title}{task.branch && <code className="branch" title={`Branch ${task.branch}`}>{task.branch}</code>}</> : <span className="muted">No task: free to chat</span>}
           </dd>
         </div>
+        <div>
+          <dt>Provider</dt>
+          <dd>{PROVIDERS[provider.kind].label}{provider.onBackup && <span className="muted"> · the backup model, for now ({PROVIDERS[agent.adapter].label} is tried again later)</span>}</dd>
+        </div>
         <div><dt>Model</dt><dd>{agent.model ? modelLabel(agent.model) : <span className="muted">Default (account setting)</span>}</dd></div>
-        <div><dt>Permissions</dt><dd>{permission}</dd></div>
+        <div><dt>Permissions</dt><dd>{permission}{limits(agent) && <span className="muted"> · {PROVIDERS[agent.adapter].label} cannot ask first: {limits(agent)}</span>}</dd></div>
         <div>
           <dt>Tools</dt>
           <dd>

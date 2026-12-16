@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ID, Project, RunnerSessionEvent, RunnerStart, Task } from '@agent-hq/protocol';
+import type { AgentAdapterKind, ID, Project, RunnerSessionEvent, RunnerStart, Task } from '@agent-hq/protocol';
+import { PROVIDERS } from '@agent-hq/protocol/providers';
 import {
   accountStatus, ensureSessionInConfigDir, removeAccount, resolveConfigDir, startAccountLogin, type AccountRemoval, type AccountStatus,
 } from '../accounts.ts';
-import type { AgentAdapter, AgentSession, PermissionDecision } from '../adapters/adapter.ts';
+import type { AdapterHealth, AgentAdapter, AgentSession, PermissionDecision } from '../adapters/adapter.ts';
 import { pickFolder } from '../folder-picker.ts';
 import { addWorktree, handoffBranch, removeWorktree, syncBranchFromOrigin, type HandoffResult } from '../git.ts';
 import { platformMcpConfig } from '../integrations.ts';
@@ -71,8 +72,9 @@ export class LocalRunner implements Runner {
     const boot = async () => {
       const { agent, project } = start;
       let { task } = start;
-      const adapter = this.adapters.get(agent.adapter);
-      if (!adapter) throw new Error(`No adapter for ${agent.adapter}`);
+      const adapter = this.adapters.get(start.adapter);
+      if (!adapter) throw new Error(`No adapter for ${start.adapter}`);
+      const provider = PROVIDERS[start.adapter];
 
       let cwd: string;
       if (project) {
@@ -100,9 +102,10 @@ export class LocalRunner implements Runner {
       // The Claude account this agent runs on. Its sessions live in that
       // account's config dir, so a session started on another account is
       // copied over before resuming it.
-      const configDir = resolveConfigDir(this.accountsRoot, start.configDir);
+      const claude = start.adapter === 'claude-code';
+      const configDir = claude ? resolveConfigDir(this.accountsRoot, start.configDir) : null;
       let resumeSessionId = task?.sessionId ?? null;
-      if (resumeSessionId && !ensureSessionInConfigDir(this.accountsRoot, resumeSessionId, configDir)) {
+      if (resumeSessionId && claude && !ensureSessionInConfigDir(this.accountsRoot, resumeSessionId, configDir)) {
         onEvent({ type: 'transcript', kind: 'system', text: 'The previous conversation is not on this machine; starting a new one.' });
         resumeSessionId = null;
       }
@@ -110,26 +113,27 @@ export class LocalRunner implements Runner {
       const hqArgs = [HQ_MCP, '--url', this.hqUrl, '--token', start.hq.token, ...(start.hq.manager ? ['--manager'] : [])];
       const hookUrl = await this.hookServer.url();
       // Repo agents bring their own definition (prompt, tools, model): no notes, board tools or integrations.
-      const repoAgent = start.repoAgentName && project ? start.repoAgentName : null;
+      const repoAgent = start.repoAgentName && project && start.adapter === 'claude-code' ? start.repoAgentName : null;
       const memoryPath = repoAgent ? null : memoryFile(this.dataDir, agent, project);
       session = adapter.start(
         {
           cwd,
-          model: agent.model,
-          permissionMode: agent.permissionMode,
+          model: start.model,
+          permissionMode: start.permissionMode,
           systemPrompt: memoryPath
-            ? buildSystemPrompt({ agent, project, task, memoryPath, remote: this.remote })
+            ? buildSystemPrompt({ agent, project, task, memoryPath, remote: this.remote, provider })
             : repoAgentSystemPrompt({ agent, project: project!, task, remote: this.remote }),
           resumeSessionId,
           configDir,
-          addDirs: memoryPath ? [path.dirname(memoryPath)] : [],
-          mcpServers: repoAgent ? {} : {
+          addDirs: memoryPath && provider.tools ? [path.dirname(memoryPath)] : [],
+          mcpServers: repoAgent || !provider.mcp ? {} : {
             'agent-hq': { type: 'stdio', command: process.execPath, args: ['--no-warnings', ...hqArgs] },
             ...Object.fromEntries(Object.entries(start.mcpServers).map(([k, v]) => [k, platformMcpConfig(v as Record<string, unknown>)])),
           },
           agentName: repoAgent,
           initialPrompt: start.prompt,
           hooks: { url: hookUrl, register: (handler) => this.hookServer.register(handler) },
+          endpoint: start.endpoint,
         },
         onEvent,
       );
@@ -153,6 +157,11 @@ export class LocalRunner implements Runner {
         if (session) await session.close();
       },
     };
+  }
+
+  /** Which of this machine's providers work: each adapter's own check. */
+  health(): Promise<Array<AdapterHealth & { kind: AgentAdapterKind }>> {
+    return Promise.all([...this.adapters.values()].map(async (a) => ({ kind: a.kind, ...(await a.check()) })));
   }
 
   async scanAgents(project: Project): Promise<RepoAgentDef[]> {

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { networkInterfaces } from 'node:os';
 import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
+import { CodexAdapter } from './adapters/codex.ts';
+import { OpenAICompatibleAdapter } from './adapters/openai-compatible.ts';
 import { loadConfig } from './config.ts';
 import { OfficeHost } from './offices.ts';
 import { join } from './runner/join.ts';
@@ -22,7 +24,7 @@ async function host() {
   // Offices are saves (see offices.ts). The most recently used one opens right
   // away, so teammates and runners can join without waiting for the owner's
   // start screen; a fresh install waits for the owner to create one.
-  const host = new OfficeHost(config, [claude], terminal);
+  const host = new OfficeHost(config, [claude, new CodexAdapter(), new OpenAICompatibleAdapter()], terminal);
   const recent = host.mostRecent();
   if (recent) await host.open(recent.id);
   const server = await startServer(config, host, terminal);

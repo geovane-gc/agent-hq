@@ -4,6 +4,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type {
   Agent,
+  AgentAdapterKind,
   Appearance,
   Approval,
   ChannelMessage,
@@ -19,6 +20,8 @@ import type {
   Mail,
   Presence,
   Project,
+  ProviderFailure,
+  ProviderStatus,
   RunnerSessionEvent,
   ServerEvent,
   Snapshot,
@@ -33,6 +36,8 @@ import { Channels, MAX_MESSAGE, parseMentions } from './channels.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { HAIR_COLORS, HAIR_STYLES, SKIN_TONES } from '@agent-hq/protocol/catalog';
+import { isProvider, PROVIDER_KINDS, PROVIDERS, sessionMode } from '@agent-hq/protocol/providers';
+import { draftAgent } from './agent-draft.ts';
 import type { Decor } from './decor.ts';
 import type { Economy } from './economy.ts';
 import { hasCommits, initRepo, originUrl, type HandoffResult } from './git.ts';
@@ -71,7 +76,16 @@ interface LiveSession {
   lastText: string | null;
   /** Whose Claude account the session runs on: the only player who may type into it. */
   accountUserId: ID;
+  /** The provider the session runs on. */
+  adapter: AgentAdapterKind;
+  /** A turn is under way (between its start and end). */
+  turning: boolean;
+  /** The prompt of the turn under way, to run it again on the backup if the provider fails. */
+  lastPrompt: string | null;
 }
+
+/** How long an agent stays on its floor's backup after its provider failed, before the provider is tried again. */
+const BACKUP_RETRY_MS = 30 * 60_000;
 
 /** How often connected players' Claude logins are re-checked (email, plan, logged in). */
 const ACCOUNT_REFRESH_MS = 10 * 60_000;
@@ -92,7 +106,7 @@ const OWNER_ONLY = new Set<CommandName>([
   'create_building', 'update_building', 'remove_building', 'create_floor', 'update_floor', 'remove_floor',
   'create_project', 'remove_project', 'update_settings', 'create_invite', 'list_invites', 'revoke_invite',
   'remove_member', 'terminal_open', 'terminal_input', 'terminal_resize',
-  'link_project_github', 'set_github_token', 'get_github_status', 'set_voice_settings',
+  'link_project_github', 'set_github_token', 'get_github_status', 'set_voice_settings', 'set_endpoint',
 ]);
 const MANAGER_COMMANDS = new Set<CommandName>(['create_task', 'assign_task']);
 /** What any agent may do through the HQ MCP tools, coordinator or not. */
@@ -147,6 +161,11 @@ export class Orchestrator {
   private readonly channels: Channels;
   /** Floor workflows (see workflows.ts). */
   private readonly workflows: Workflows;
+  /** Which CLI providers work on the host's machine (the OpenAI-compatible one depends on the endpoint in settings). */
+  private readonly health = new Map<AgentAdapterKind, Pick<ProviderStatus, 'ready' | 'version' | 'problem'>>([
+    ['claude-code', { ready: true, version: null, problem: null }],
+    ['codex', { ready: false, version: null, problem: 'Still checking whether Codex is installed' }],
+  ]);
   /** The channel prompt each agent is answering right now. */
   private readonly channelTurns = new Map<ID, { messageId: ID; channelId: ID }>();
   /** Repo agents walking between the balcony and a hot desk. */
@@ -204,7 +223,7 @@ export class Orchestrator {
     if (this.store.all('building').length === 0) {
       const building = this.store.put('building', { id: randomUUID(), name: 'Web Studio', kind: 'web', color: PALETTE[0], createdAt: Date.now() });
       this.store.put('floor', {
-        id: randomUUID(), buildingId: building.id, name: 'Ground floor', level: 0, desks: 6, theme: DEFAULT_THEME, createdAt: Date.now(),
+        id: randomUUID(), buildingId: building.id, name: 'Ground floor', level: 0, desks: 6, theme: DEFAULT_THEME, backup: null, createdAt: Date.now(),
       });
     }
     // Agents hired before multiplayer existed belong to the owner.
@@ -240,6 +259,10 @@ export class Orchestrator {
       this.channels.setDelivery(message.id, agentId, 'failed');
       this.channels.post({ channelId: message.channelId, author: { kind: 'system' }, body: 'Agent HQ restarted before the reply. Ask again.', inReplyTo: message.id });
     }
+    localRunner.health().then((list) => {
+      for (const h of list) this.health.set(h.kind, { ready: h.ok, version: h.version, problem: h.error });
+      this.broadcastProviders();
+    }).catch(() => {});
     this.ensureDefaultAccount(owner.id);
     this.refreshAccounts(owner.id).catch(() => {});
     this.accountTimer = setInterval(() => {
@@ -366,6 +389,7 @@ export class Orchestrator {
       ...(actor.kind === 'user' ? this.media.snapshot() : { voice: [], screenShares: [] }),
       takeovers: this.store.all('takeover'),
       terminalAvailable: you.role === 'owner' && actor.kind === 'user',
+      providers: this.providerStatuses(),
       office: this.economy?.office ?? null,
       economy: this.economy?.summary() ?? null,
       decor: this.decor?.items() ?? [],
@@ -460,11 +484,96 @@ export class Orchestrator {
    * it to agents running on yours (a coordinator: on its own player's account).
    */
   private assertCanAssign(agent: Agent, assignerId: ID, actor: Actor) {
-    if (this.runsFor(agent) === assignerId) return;
-    const who = this.store.get('user', this.runsFor(agent))?.name ?? 'another player';
-    throw new Error(actor.kind === 'agent'
-      ? `${agent.name} runs on ${who}'s Claude account; you can only delegate to agents on the same account as you.`
-      : `${agent.name} runs on ${who}'s Claude account, so you can't give it work. Pick one of your agents, or take ${agent.name} over to continue on your own account.`);
+    if (this.runsFor(agent) !== assignerId) {
+      const who = this.store.get('user', this.runsFor(agent))?.name ?? 'another player';
+      throw new Error(actor.kind === 'agent'
+        ? `${agent.name} runs on ${who}'s Claude account; you can only delegate to agents on the same account as you.`
+        : `${agent.name} runs on ${who}'s Claude account, so you can't give it work. Pick one of your agents, or take ${agent.name} over to continue on your own account.`);
+    }
+    // The provider has to work too (and the floor's backup counts: it takes the work when the provider cannot).
+    if (!this.usableAdapter(agent)) throw new Error(`${agent.name} can't take work now: ${this.providerProblem(this.runnerFor(agent), this.adapterOf(agent))}`);
+  }
+
+  // ------------------------------------------------------------------ providers
+
+  /** The provider an agent works on now: its own, or its floor's backup while the backup has the turn. */
+  private adapterOf(agent: Agent): AgentAdapterKind {
+    const backup = isRepo(agent) ? null : this.store.get('floor', agent.floorId)?.backup;
+    return backup && agent.backupUntil !== null && this.config.now() < agent.backupUntil ? backup : agent.adapter;
+  }
+
+  /** Which providers can run on the host's machine, as the clients see it. */
+  private providerStatuses(): ProviderStatus[] {
+    const endpoint = this.store.settings.endpoint;
+    return PROVIDER_KINDS.map((kind) => kind === 'openai-compatible'
+      ? { kind, ready: !!endpoint, version: endpoint?.model ?? null, problem: endpoint ? null : 'Set up its endpoint in Settings first' }
+      : { kind, ...this.health.get(kind)! });
+  }
+
+  private broadcastProviders() {
+    this.store.broadcast({ type: 'providers', providers: this.providerStatuses() });
+  }
+
+  /** Why a session cannot run on `adapter` on that machine, or null. A teammate's machine reports a missing install when the session starts. */
+  private providerProblem(runner: Runner | null, adapter: AgentAdapterKind): string | null {
+    if (!runner) return null;
+    const { label } = PROVIDERS[adapter];
+    // The endpoint's key stays on the host: it never goes to a teammate's machine.
+    if (runner !== this.localRunner) return adapter === 'openai-compatible' ? `${label} is set up on the host, so it only runs agents on the host's machine` : null;
+    const status = this.providerStatuses().find((s) => s.kind === adapter)!;
+    return status.ready ? null : `${label} is not ready (${status.problem})`;
+  }
+
+  /** The provider the agent can work on right now: its current one, else the floor's backup, else none. */
+  private usableAdapter(agent: Agent): AgentAdapterKind | null {
+    const now = this.adapterOf(agent);
+    if (!this.providerProblem(this.runnerFor(agent), now)) return now;
+    const backup = this.backupFor(agent);
+    return backup && !this.providerProblem(this.runnerFor(agent), backup) ? backup : null;
+  }
+
+  /** The floor's backup provider, when this agent has one it is not already on. */
+  private backupFor(agent: Agent): AgentAdapterKind | null {
+    const backup = isRepo(agent) ? null : this.store.get('floor', agent.floorId)?.backup ?? null;
+    return backup && backup !== agent.adapter ? backup : null;
+  }
+
+  /**
+   * The agent's provider failed (a limit, or no way to reach it): its floor's backup takes over until the provider is
+   * tried again, and the channel says so. null when there is no backup, it is already in use, or it cannot run either.
+   */
+  private fallBack(agent: Agent, failure: ProviderFailure): Agent | null {
+    const backup = this.backupFor(agent);
+    if (!backup || this.adapterOf(agent) !== agent.adapter || this.providerProblem(this.runnerFor(agent), backup)) return null;
+    const from = PROVIDERS[agent.adapter].short;
+    const to = PROVIDERS[backup].short;
+    const channel = this.channels.all().find((c) => c.floorId === agent.floorId);
+    if (channel) {
+      this.channels.post({
+        channelId: channel.id, author: { kind: 'system' },
+        body: `${agent.name} ${failure === 'limit' ? `hit the ${from} limit` : `could not reach ${from}`}. Switched to the backup model, ${to}.`,
+        notice: { kind: 'backup', agentId: agent.id, from: agent.adapter, to: backup, reason: failure },
+      });
+    }
+    return this.store.patch('agent', agent.id, { backupUntil: this.config.now() + BACKUP_RETRY_MS });
+  }
+
+  /** Runs the turn that failed again on the backup, keeping the channel prompt it answers. */
+  private async retryOnBackup(agent: Agent, task: Task | null, prompt: string) {
+    try {
+      await this.endSession(agent.id, true);
+      this.store.patch('agent', agent.id, { status: 'working', activity: `Switching to ${PROVIDERS[this.adapterOf(agent)].short}` });
+      await this.openSession(this.store.require('agent', agent.id), task, prompt);
+    } catch (err) {
+      this.endChannelTurn(agent.id, 'failed', `${agent.name} could not answer on the backup either: ${(err as Error).message}`);
+      if (this.store.get('agent', agent.id)) this.store.patch('agent', agent.id, { status: 'error', activity: null });
+    }
+  }
+
+  /** A session on a provider the agent has left (back from its backup, or a new provider) ends once its turn is over, so the next message starts on the right one. */
+  private async refreshSession(agent: Agent) {
+    const live = this.sessions.get(agent.id);
+    if (live && !live.turning && live.adapter !== this.adapterOf(agent)) await this.endSession(agent.id, true);
   }
 
   private canDrive(agent: Agent, user: User): boolean {
@@ -612,7 +721,7 @@ export class Orchestrator {
         // A repo agent's report (mail) for this run now goes to the new owner.
         ...(agent.repo ? { repo: { ...agent.repo, invokedBy: user.id } } : {}),
       });
-      if (task) this.store.patch('task', task.id, { assigneeId: agentId, sessionId: null, worktreePath: null });
+      if (task) this.store.patch('task', task.id, { assigneeId: agentId, sessionId: null, sessionAdapter: null, worktreePath: null });
       // Other work queued for it was handed out on the previous owner's account: back to the open board.
       for (const t of this.store.all('task')) {
         if (t.assigneeId === agentId && t.id !== task?.id && t.status !== 'done') {
@@ -653,7 +762,7 @@ export class Orchestrator {
       });
       // Every building opens with a ground floor so it can be entered right away.
       this.store.put('floor', {
-        id: randomUUID(), buildingId: building.id, name: 'Ground floor', level: 0, desks: 6, theme: DEFAULT_THEME, createdAt: Date.now(),
+        id: randomUUID(), buildingId: building.id, name: 'Ground floor', level: 0, desks: 6, theme: DEFAULT_THEME, backup: null, createdAt: Date.now(),
       });
       return building;
     },
@@ -677,7 +786,7 @@ export class Orchestrator {
       this.store.require('building', buildingId);
       const level = this.store.all('floor').filter((f) => f.buildingId === buildingId).length;
       return this.store.put('floor', {
-        id: randomUUID(), buildingId, name: requireText(name, 'name'), level, desks: 6, theme: DEFAULT_THEME, createdAt: Date.now(),
+        id: randomUUID(), buildingId, name: requireText(name, 'name'), level, desks: 6, theme: DEFAULT_THEME, backup: null, createdAt: Date.now(),
       });
     },
 
@@ -688,6 +797,11 @@ export class Orchestrator {
         if (!Number.isInteger(patch.desks) || patch.desks < Math.max(1, seated) || patch.desks > 24) {
           throw new Error(`Desks must be between ${Math.max(1, seated)} and 24`);
         }
+      }
+      if (patch.backup !== undefined && patch.backup !== null) {
+        if (!isProvider(patch.backup)) throw new Error(`Unknown provider: ${patch.backup}`);
+        const problem = this.providerProblem(this.localRunner, patch.backup);
+        if (problem) throw new Error(`The backup model can't be ${PROVIDERS[patch.backup].label}: ${problem}`);
       }
       return this.store.patch('floor', id, { ...patch, theme: { ...floor.theme, ...patch.theme } });
     },
@@ -762,7 +876,7 @@ export class Orchestrator {
     },
 
     // ---- agents
-    hire_agent: ({ name, role, floorId, model, instructions, permissionMode, isManager, integrations, appearance }, user) => {
+    hire_agent: ({ name, role, floorId, adapter, model, instructions, permissionMode, isManager, integrations, appearance }, user) => {
       // Repo agents come with the projects; only hired staff count against the limits.
       const staff = this.store.all('agent').filter(isStaff);
       if (staff.length >= this.store.settings.maxAgents) {
@@ -773,6 +887,10 @@ export class Orchestrator {
         throw new Error(`No free desk on ${floor.name}. Expand the floor first.`);
       }
       this.economy?.assertCanHire(); // tycoon: career mode needs the hiring fee in cash
+      const provider = adapter ?? 'claude-code';
+      if (!isProvider(provider)) throw new Error(`Unknown provider: ${provider}`);
+      const problem = this.providerProblem(this.runnerOf(user.id), provider);
+      if (problem) throw new Error(problem);
       const known = new Set(this.store.settings.integrations.map((i) => i.id));
       const online = user.id === this.owner().id || this.remoteRunners.has(user.id);
       const agent = this.store.put('agent', {
@@ -782,7 +900,8 @@ export class Orchestrator {
         accountId: null,
         name: requireText(name, 'name'),
         role: requireText(role, 'role'),
-        adapter: 'claude-code',
+        adapter: provider,
+        backupUntil: null,
         model: model || null,
         instructions: instructions ?? '',
         permissionMode: permissionMode ?? 'manual',
@@ -803,7 +922,7 @@ export class Orchestrator {
       return agent;
     },
 
-    update_agent: ({ id, patch }, user) => {
+    update_agent: async ({ id, patch }, user) => {
       const current = this.store.require('agent', id);
       if (isRepo(current)) {
         // Who they are comes from the repository; anyone may restyle them or tune how they run.
@@ -816,7 +935,17 @@ export class Orchestrator {
         const floor = this.store.require('floor', patch.floorId);
         if (this.store.all('agent').filter((a) => isStaff(a) && a.floorId === floor.id).length >= floor.desks) throw new Error(`No free desk on ${floor.name}`);
       }
-      const agent = this.store.patch('agent', id, patch);
+      if (patch.adapter !== undefined && patch.adapter !== current.adapter) {
+        // Changing the provider ends the session of the old one: not in the middle of a turn.
+        if (!isProvider(patch.adapter)) throw new Error(`Unknown provider: ${patch.adapter}`);
+        if (current.status === 'working' || current.status === 'awaiting_approval' || this.starting.has(id)) throw new Error(`${current.name} is working. Change the provider when they are free.`);
+        const problem = this.providerProblem(this.runnerOf(current.ownerId), patch.adapter);
+        if (problem) throw new Error(problem);
+        await this.endSession(id);
+        // The model belongs to the provider it was picked for.
+        patch = { model: null, ...patch };
+      }
+      const agent = this.store.patch('agent', id, patch.adapter ? { ...patch, backupUntil: null } : patch);
       if (patch.floorId) this.dispatch();
       return agent;
     },
@@ -846,7 +975,7 @@ export class Orchestrator {
       const now = Date.now();
       const task = this.store.put('task', {
         id: randomUUID(), projectId, title: requireText(title, 'title'), description: description ?? '',
-        status: 'todo', assigneeId: assigneeId ?? null, sessionId: null, branch: null, worktreePath: null,
+        status: 'todo', assigneeId: assigneeId ?? null, sessionId: null, sessionAdapter: null, branch: null, worktreePath: null,
         createdBy: actor.kind === 'agent' ? actor.agentId : user.id, createdAt: now, updatedAt: now,
       });
       if (actor.kind === 'agent') {
@@ -1131,7 +1260,7 @@ export class Orchestrator {
       // worktree branch for agents that edit.
       const task = this.store.put('task', {
         id: randomUUID(), projectId: agent.repo!.projectId, title: `${agent.name}: ${firstLine(text, 70)}`, description: text,
-        status: 'in_progress', assigneeId: agent.id, sessionId: null, branch: null, worktreePath: null,
+        status: 'in_progress', assigneeId: agent.id, sessionId: null, sessionAdapter: null, branch: null, worktreePath: null,
         createdBy: user.id, createdAt: now, updatedAt: now,
       });
       try {
@@ -1201,12 +1330,37 @@ export class Orchestrator {
           if (!i.config || typeof i.config !== 'object') throw new Error(`Integration ${i.name} needs a config object`);
         }
       }
-      // Voice settings have their own command: the TURN credential must never land in the broadcast settings.
-      const { voice: _voice, ...rest } = patch;
+      // Voice settings and the endpoint have their own commands: their credentials must never land in the broadcast settings.
+      const { voice: _voice, endpoint: _endpoint, ...rest } = patch;
       const settings = this.store.setSettings(rest);
       this.dispatch();
       return settings;
     },
+
+    set_endpoint: ({ baseUrl, model, apiKey }) => {
+      const url = typeof baseUrl === 'string' ? baseUrl.trim() : '';
+      if (!url) {
+        this.db.setKv('endpointKey', null);
+        this.store.setSettings({ endpoint: null });
+        this.broadcastProviders();
+        return null;
+      }
+      let parsed: URL;
+      try { parsed = new URL(url); } catch { throw new Error('The endpoint must be a URL like http://localhost:11434/v1'); }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('The endpoint must start with http:// or https://');
+      if (parsed.username || parsed.password) throw new Error('Put the key in the key field, not in the URL');
+      const name = requireText(model, 'model');
+      if (apiKey !== undefined) this.db.setKv('endpointKey', typeof apiKey === 'string' && apiKey.trim() ? apiKey.trim() : null);
+      const endpoint = { baseUrl: url.replace(/\/+$/, ''), model: name, hasKey: !!this.db.getKv<string | null>('endpointKey') };
+      this.store.setSettings({ endpoint });
+      this.broadcastProviders();
+      return endpoint;
+    },
+
+    draft_agent: ({ prompt }) => draftAgent({
+      prompt: requireText(prompt, 'prompt'),
+      ready: new Set(this.providerStatuses().filter((p) => p.ready).map((p) => p.kind)),
+    }),
 
     // ---- multiplayer
     update_profile: ({ name, color, appearance }, user) =>
@@ -1345,6 +1499,7 @@ export class Orchestrator {
 
   /** Talks to an agent: into its live session, else the current task's conversation, else a free one. */
   private async converse(agent: Agent, body: string) {
+    await this.refreshSession(agent);
     const live = this.sessions.get(agent.id);
     if (live) {
       live.session.send(body);
@@ -1360,6 +1515,7 @@ export class Orchestrator {
   /** Starts (or continues) a task. `message` replaces the default task prompt. */
   private async startTask(agent: Agent, task: Task, message?: string) {
     if (this.starting.has(agent.id)) throw new Error(`${agent.name} is busy`);
+    await this.refreshSession(agent);
     const live = this.sessions.get(agent.id);
     if (live && live.taskId === task.id) {
       task = this.store.patch('task', task.id, { assigneeId: agent.id, status: 'in_progress' });
@@ -1383,10 +1539,20 @@ export class Orchestrator {
     if (this.starting.has(agent.id)) throw new Error(`${agent.name} is busy`);
     const runner = this.runnerFor(agent);
     if (!runner) throw new Error(`${agent.name}'s machine is offline`);
+    // A provider that cannot run here hands the turn to the floor's backup, if there is one.
+    let adapter = this.adapterOf(agent);
+    const problem = this.providerProblem(runner, adapter);
+    if (problem) {
+      const swapped = this.fallBack(agent, 'unreachable');
+      if (!swapped) throw new Error(problem);
+      agent = swapped;
+      adapter = this.adapterOf(agent);
+    }
     const account = this.accountOf(agent);
-    if (account?.configDir && account.checkedAt && !account.loggedIn) {
+    if (adapter === 'claude-code' && account?.configDir && account.checkedAt && !account.loggedIn) {
       throw new Error(`${agent.name}'s Claude account "${account.label}" is logged out; log in again or switch accounts`);
     }
+    const { endpoint } = this.store.settings;
     this.starting.add(agent.id);
     try {
       if (this.sessions.has(agent.id)) await this.endSession(agent.id);
@@ -1403,19 +1569,29 @@ export class Orchestrator {
         {
           sessionKey,
           agent,
-          task,
+          // A conversation belongs to the provider that had it: another one starts over.
+          task: task && task.sessionId && ((task.sessionAdapter ?? 'claude-code') !== adapter || !PROVIDERS[adapter].resume) ? { ...task, sessionId: null } : task,
           project,
           prompt,
           mcpServers: Object.fromEntries(integrations.map((i) => [i.id, i.config])),
           hq: { url: `ws://127.0.0.1:${this.config.port}`, token, manager: agent.isManager },
           configDir: this.accountOf(agent)?.configDir ?? null,
           repoAgentName: agent.repo?.agentName ?? null,
+          adapter,
+          // The model and the permission mode belong to the agent's own provider; a backup runs on its defaults, and a
+          // provider that cannot ask for approval gets the mode that never needs one.
+          model: adapter === agent.adapter ? agent.model : null,
+          permissionMode: sessionMode(adapter, agent.permissionMode),
+          // Only the host's own machine gets the key.
+          endpoint: adapter === 'openai-compatible' && runner === this.localRunner && endpoint
+            ? { baseUrl: endpoint.baseUrl, model: endpoint.model, apiKey: this.db.getKv<string | null>('endpointKey') }
+            : null,
         },
-        (e) => this.onSessionEvent(agent.id, taskId, sessionKey, e),
+        (e) => this.onSessionEvent(agent.id, taskId, sessionKey, adapter, e),
       );
       this.sessions.set(agent.id, {
         session, taskId, closing: false, token, key: sessionKey, interactive: null, buffer: '', lastText: null,
-        accountUserId: this.accountOf(agent)?.userId ?? agent.ownerId,
+        accountUserId: this.accountOf(agent)?.userId ?? agent.ownerId, adapter, turning: false, lastPrompt: null,
       });
       this.store.patch('agent', agent.id, { live: true, ...(prompt ? {} : { status: 'idle', activity: null }) });
     } catch (err) {
@@ -1426,15 +1602,15 @@ export class Orchestrator {
     }
   }
 
-  /** Stops an agent's session; resolves once its process has exited. */
-  private endSession(agentId: ID): Promise<void> {
+  /** Stops an agent's session; resolves once its process has exited. `keepTurn`: the channel prompt it was answering goes on in the next session. */
+  private endSession(agentId: ID, keepTurn = false): Promise<void> {
     const live = this.sessions.get(agentId);
     if (!live) return Promise.resolve();
     live.closing = true;
     this.sessions.delete(agentId);
     this.agentTokens.delete(live.token);
     this.clearApprovals(agentId);
-    this.endChannelTurn(agentId, 'failed', `${this.store.get('agent', agentId)?.name ?? 'The agent'}'s session was closed before it answered.`);
+    if (!keepTurn) this.endChannelTurn(agentId, 'failed', `${this.store.get('agent', agentId)?.name ?? 'The agent'}'s session was closed before it answered.`);
     if (this.store.get('agent', agentId)) this.store.patch('agent', agentId, { live: false });
     return live.session.close();
   }
@@ -1458,7 +1634,7 @@ export class Orchestrator {
     }
   }
 
-  private onSessionEvent(agentId: ID, taskId: ID | null, sessionKey: string, e: RunnerSessionEvent) {
+  private onSessionEvent(agentId: ID, taskId: ID | null, sessionKey: string, adapter: AgentAdapterKind, e: RunnerSessionEvent) {
     const agent = this.store.get('agent', agentId);
     if (!agent) return;
     // Ignore stragglers from a session that has since been replaced.
@@ -1468,7 +1644,7 @@ export class Orchestrator {
     switch (e.type) {
       case 'session':
         if (current) live!.interactive = e.interactive;
-        if (task && task.sessionId !== e.sessionId) this.store.patch('task', task.id, { sessionId: e.sessionId });
+        if (task && (task.sessionId !== e.sessionId || task.sessionAdapter !== adapter)) this.store.patch('task', task.id, { sessionId: e.sessionId, sessionAdapter: adapter });
         return;
 
       case 'pty':
@@ -1490,6 +1666,8 @@ export class Orchestrator {
       case 'turn_start':
         if (!current) return;
         live!.lastText = null;
+        live!.turning = true;
+        live!.lastPrompt = e.prompt;
         if (e.prompt.trim()) this.log(agentId, taskId, 'user', e.prompt);
         this.store.patch('agent', agentId, { status: 'working', activity: 'Thinking…' });
         if (task && task.status !== 'in_progress' && task.status !== 'done') this.store.patch('task', task.id, { status: 'in_progress' });
@@ -1523,7 +1701,17 @@ export class Orchestrator {
         if (e.error) this.log(agentId, taskId, 'error', e.error);
         else this.log(agentId, taskId, 'result', e.interrupted ? 'Interrupted.' : 'Turn finished.', { usage: e.usage });
         if (!current) return;
+        live!.turning = false;
         this.clearApprovals(agentId);
+        // A limit or an unreachable provider: the floor's backup answers the same prompt, if the floor has one on.
+        if (e.error && e.failure && live!.lastPrompt && !isRepo(agent)) {
+          const swapped = this.fallBack(agent, e.failure);
+          if (swapped) {
+            this.log(agentId, taskId, 'system', `${PROVIDERS[agent.adapter].label} failed (${e.failure === 'limit' ? 'limit reached' : 'unreachable'}): the backup model, ${PROVIDERS[this.adapterOf(swapped)].label}, takes the turn.`);
+            void this.retryOnBackup(swapped, task ?? null, live!.lastPrompt);
+            return;
+          }
+        }
         if (e.error) this.endChannelTurn(agentId, 'failed', `${agent.name} could not answer: ${e.error}`);
         else if (e.interrupted) this.endChannelTurn(agentId, 'failed', `${agent.name} was interrupted before answering.`);
         else this.endChannelTurn(agentId, 'done', live!.lastText);
@@ -1623,6 +1811,7 @@ export class Orchestrator {
         name: def.name,
         role,
         adapter: 'claude-code',
+        backupUntil: null,
         model: def.model,
         instructions: '',
         // Agents that edit work in their own worktree, so file edits need no approval.

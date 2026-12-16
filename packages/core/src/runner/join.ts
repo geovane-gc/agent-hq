@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { HostToRunner, Project, RunnerMessage, RunnerOp } from '@agent-hq/protocol';
 import { ClaudeCodeAdapter } from '../adapters/claude-code.ts';
+import { CodexAdapter } from '../adapters/codex.ts';
 import { clone, hasCommits } from '../git.ts';
 import { LocalRunner, type Workspace } from './local.ts';
 import type { RunnerSession } from './runner.ts';
@@ -145,7 +146,7 @@ export async function join(argv: string[]) {
       const msg = JSON.parse(String(ev.data));
       if (msg.type === 'snapshot') {
         runner ??= new LocalRunner({
-          userId: msg.snapshot.you.id, dataDir: opts.dataDir, adapters: [claude], resolveRepo, remote: true, hqUrl: opts.url,
+          userId: msg.snapshot.you.id, dataDir: opts.dataDir, adapters: [claude, new CodexAdapter()], resolveRepo, remote: true, hqUrl: opts.url,
         });
         for (const op of early.splice(0)) handle(op).catch((err) => console.error(err));
       } else if (msg.type === 'runner_op') {

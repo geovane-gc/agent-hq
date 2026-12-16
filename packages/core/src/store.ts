@@ -50,7 +50,7 @@ export const DEFAULT_THEME: FloorTheme = {
 
 export { PALETTE };
 
-const DEFAULT_SETTINGS: Settings = { maxAgents: 10, dispatchMode: 'auto', gamification: true, integrations: DEFAULT_INTEGRATIONS, takeoverPolicy: 'approval', voice: DEFAULT_VOICE };
+const DEFAULT_SETTINGS: Settings = { maxAgents: 10, dispatchMode: 'auto', gamification: true, integrations: DEFAULT_INTEGRATIONS, takeoverPolicy: 'approval', voice: DEFAULT_VOICE, endpoint: null };
 
 // Fill in fields added after a record was first saved.
 const normalize: { [K in Kind]?: (e: any) => EntityKinds[K] } = {
@@ -64,12 +64,14 @@ const normalize: { [K in Kind]?: (e: any) => EntityKinds[K] } = {
     runnerOnline: false,
   }),
   building: (b) => ({ color: PALETTE[0], ...b }),
-  floor: (f) => ({ desks: 6, ...f, theme: { ...DEFAULT_THEME, ...f.theme } }),
+  floor: (f) => ({ desks: 6, backup: null, ...f, theme: { ...DEFAULT_THEME, ...f.theme } }),
   project: (p) => ({ remoteUrl: null, ...p, githubUrl: p.githubUrl ?? githubUrl(p.remoteUrl) }),
+  task: (t) => ({ sessionAdapter: null, ...t }),
   agent: (a) => ({
     kind: 'staff',
     repo: null,
     accountId: null,
+    backupUntil: null,
     isManager: false,
     integrations: [],
     live: false,

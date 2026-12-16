@@ -15,6 +15,8 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FAKE = path.join(ROOT, 'scripts', 'fake-claude.mjs');
+const FAKE_CODEX = path.join(ROOT, 'scripts', 'fake-codex.mjs');
+const FAKE_OPENAI = path.join(ROOT, 'scripts', 'fake-openai.mjs');
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS ?? 180_000);
 
 const base = process.env.SMOKE_DIR ? path.resolve(process.env.SMOKE_DIR) : mkdtempSync(path.join(os.tmpdir(), 'agent-hq-smoke-'));
@@ -37,14 +39,19 @@ const dirs = {
 };
 for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
 const fakeLog = path.join(base, 'fake-claude.log');
+const codexLog = path.join(base, 'fake-codex.log');
+const openaiLog = path.join(base, 'fake-openai.log');
 // The core's clock for workflow schedules: the test sets the time by writing a number of ms here.
 const clockFile = path.join(base, 'clock');
 const coreLogFile = path.join(base, 'core.log');
 
 // Everything below (the core, its agents, the fake CLI) sees only the temp dirs.
-for (const k of Object.keys(process.env)) if (k.startsWith('AGENT_HQ_') || k.startsWith('FAKE_CLAUDE_')) delete process.env[k];
+for (const k of Object.keys(process.env)) if (k.startsWith('AGENT_HQ_') || k.startsWith('FAKE_CLAUDE_') || k.startsWith('FAKE_CODEX_') || k.startsWith('FAKE_OPENAI_')) delete process.env[k];
 Object.assign(process.env, {
   AGENT_HQ_CLAUDE_PATH: FAKE,
+  AGENT_HQ_CODEX_PATH: FAKE_CODEX,
+  FAKE_CODEX_LOG: codexLog,
+  FAKE_CODEX_HOME: path.join(base, 'codex-home'),
   CLAUDE_CONFIG_DIR: dirs.claude,
   HOME: dirs.home,
   USERPROFILE: dirs.home,
@@ -58,6 +65,7 @@ Object.assign(process.env, {
 
 const results = [];
 let core = null;
+let openai = null;
 let coreLog = '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,6 +77,11 @@ function check(name, pass, detail = '') {
 
 function must(name, pass, detail) {
   if (!check(name, pass, detail)) throw new Error(`required check failed: ${name}`);
+}
+
+/** The lines a fake provider logged (see FAKE_CODEX_LOG, FAKE_OPENAI_LOG), oldest first. */
+function logLines(file) {
+  return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
 }
 
 function fakeEvents() {
@@ -104,6 +117,7 @@ async function startCore(port) {
 }
 
 async function shutdown() {
+  openai?.kill();
   if (core && core.exitCode === null && core.signalCode === null) check('core shuts down on SIGTERM', await stopCore());
   // Agent sessions must not outlive the core.
   const pids = [...new Set(fakeEvents().filter((e) => e.action === 'session_start').map((e) => e.pid))];
@@ -283,6 +297,7 @@ async function main() {
   check('account config dir deleted', !existsSync(path.join(dirs.data, acct.configDir)));
 
   await channels(owner, snap.floors[0].id);
+  await providers(owner, snap.floors[0].buildingId, { wsUrl, token });
   await workflows(owner, snap.floors[0].id, { port, token, wsUrl });
 
   owner.ws.close();
@@ -386,6 +401,184 @@ async function channels(owner, floorId) {
   fresh.ws.close();
 }
 
+/**
+ * Providers: Codex and an OpenAI-compatible endpoint next to Claude Code (hiring on each, a channel reply, a workflow step,
+ * what each may do), switching an agent's provider, the floor's backup model, and an agent drafted from one prompt.
+ */
+async function providers(owner, buildingId, { wsUrl, token }) {
+  const encode = (value) => encodeURIComponent(typeof value === 'string' ? value : JSON.stringify(value));
+  const setClock = (ms) => writeFileSync(clockFile, String(ms));
+  const you = owner.first.snapshot.you;
+  await owner.request('update_settings', { patch: { maxAgents: 40 } });
+  const world = watchWorld(owner);
+  const floor = await owner.request('create_floor', { buildingId, name: 'Providers' });
+  await owner.request('update_floor', { id: floor.id, patch: { desks: 24 } });
+  await world.until('the new floor has a channel', () => [...world.channels.values()].some((c) => c.floorId === floor.id));
+  const channel = [...world.channels.values()].find((c) => c.floorId === floor.id);
+
+  const find = async (what, pred) => {
+    let hit;
+    await world.until(what, () => (hit = [...world.messages.values()].find(pred)));
+    return hit;
+  };
+  const post = (text) => owner.request('post_channel_message', { channelId: channel.id, text });
+  const answerTo = (message, agent) => find(`${agent.name}'s reply`, (m) => m.inReplyTo === message.id && m.author.kind === 'agent' && m.author.id === agent.id);
+  const failedReplyTo = (message) => find('the failure note', (m) => m.inReplyTo === message.id && m.author.kind === 'system');
+  const ask = async (agent, text) => answerTo(await post(`@${agent.name} ${text}`), agent);
+  const backupNotices = () => [...world.messages.values()].filter((m) => m.notice?.kind === 'backup');
+  const hire = (name, extra = {}) => owner.request('hire_agent', { name, role: 'Engineer', floorId: floor.id, ...extra });
+  const claudeSays = /Hi! I'm a fake Claude Code/;
+
+  // Which providers can run, and what the endpoint's key does not leak into.
+  const before = await connect(wsUrl(token));
+  const status = (snapshot, kind) => snapshot.providers.find((p) => p.kind === kind);
+  check('providers: Claude Code and Codex (the fake) are ready on the host', status(before.first.snapshot, 'claude-code')?.ready && status(before.first.snapshot, 'codex')?.ready && /fake/.test(status(before.first.snapshot, 'codex').version ?? ''), JSON.stringify(before.first.snapshot.providers));
+  check('providers: the OpenAI-compatible one waits for an endpoint', status(before.first.snapshot, 'openai-compatible')?.ready === false);
+  before.ws.close();
+  check('hire_agent: an OpenAI-compatible agent is refused until the endpoint is set up', /not ready/.test(await failure(hire('Early', { adapter: 'openai-compatible' })) ?? ''));
+  check('hire_agent: an unknown provider is refused', /Unknown provider/.test(await failure(hire('Odd', { adapter: 'gemini' })) ?? ''));
+
+  openai = spawn(process.execPath, [FAKE_OPENAI], { env: { ...process.env, FAKE_OPENAI_KEY: 'sk-smoke-key', FAKE_OPENAI_LOG: openaiLog }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const openaiPort = await new Promise((resolve) => openai.stdout.on('data', (d) => resolve(String(d).match(/listening (\d+)/)?.[1])));
+  const endpoint = `http://127.0.0.1:${openaiPort}/v1`;
+  check('set_endpoint: a URL with a key inside is refused', /key field/.test(await failure(owner.request('set_endpoint', { baseUrl: `http://user:secret@127.0.0.1:${openaiPort}/v1`, model: 'fake-model' })) ?? ''));
+  check('set_endpoint: something that is not http(s) is refused', /http/.test(await failure(owner.request('set_endpoint', { baseUrl: 'ftp://example.com', model: 'fake-model' })) ?? ''));
+  const saved = await owner.request('set_endpoint', { baseUrl: `${endpoint}/`, model: 'fake-model', apiKey: 'sk-smoke-key' });
+  check('set_endpoint: saved (the trailing slash goes), with a key on the host', saved.baseUrl === endpoint && saved.model === 'fake-model' && saved.hasKey === true, JSON.stringify(saved));
+  const after = await connect(wsUrl(token));
+  check('the endpoint\'s key never reaches a client', !JSON.stringify(after.first.snapshot).includes('sk-smoke-key') && after.first.snapshot.settings.endpoint?.hasKey === true && status(after.first.snapshot, 'openai-compatible')?.ready === true);
+  after.ws.close();
+
+  // Only the boss sets up providers and the backup.
+  const invite = await owner.request('create_invite', { name: 'Noor' });
+  const noor = await connect(wsUrl(invite.token));
+  check('set_endpoint: only the owner', /Only the office owner/.test(await failure(noor.request('set_endpoint', { baseUrl: endpoint, model: 'x' })) ?? ''));
+  check('update_floor: only the owner turns the backup model on', /Only the office owner/.test(await failure(noor.request('update_floor', { id: floor.id, patch: { backup: 'claude-code' } })) ?? ''));
+  noor.ws.close();
+
+  // Hiring on each provider: a reply in the channel from each.
+  const [claire, cody, olly] = [await hire('Claire'), await hire('Cody', { adapter: 'codex' }), await hire('Olly', { adapter: 'openai-compatible', permissionMode: 'bypassPermissions' })];
+  check('hire_agent: the agent has the provider it was hired on', claire.adapter === 'claude-code' && cody.adapter === 'codex' && olly.adapter === 'openai-compatible' && cody.backupUntil === null);
+  const fromClaire = await ask(claire, 'hello');
+  check('channel: a Claude Code agent answers', claudeSays.test(fromClaire.body), fromClaire.body);
+  const fromCody = await ask(cody, 'hello');
+  check('channel: a Codex agent answers through codex exec', /Hi! I'm a fake Codex \(sandbox: read-only\)\. You said: "Boss in #launch: @Cody hello"/.test(fromCody.body), fromCody.body);
+  const fromOlly = await ask(olly, 'hello');
+  check('channel: an OpenAI-compatible agent answers through the endpoint', /Hi! I'm a fake model \(fake-model\)\. You said: "Boss in #launch: @Olly hello"/.test(fromOlly.body), fromOlly.body);
+  const chat = logLines(openaiLog).find((l) => /hello/.test(l.prompt));
+  check('the endpoint got its key, the model from settings, the persona as system prompt and no tools to call', chat?.key === 'ok' && chat.model === 'fake-model' && chat.system === true && chat.tools === false, JSON.stringify(chat));
+
+  // What a provider that cannot ask for approval may do is fixed before it starts.
+  const codexRuns = () => logLines(codexLog).filter((l) => l.action === 'exec');
+  const write = await ask(cody, 'write the file fake:write=out.txt');
+  check('codex on "ask me" permissions runs read-only: a write fails', /could not write out\.txt/.test(write.body) && codexRuns().at(-1).sandbox === 'read-only', write.body);
+  check('codex resumes its thread on the next turn', codexRuns().at(-1).resumed === true && codexRuns().at(-1).threadId === codexRuns()[0].threadId);
+  const editor = await hire('Edie', { adapter: 'codex', permissionMode: 'acceptEdits' });
+  const wrote = await ask(editor, 'write the file fake:write=out.txt');
+  check('codex on "accept edits" is sandboxed to its workspace and can write there', /I wrote out\.txt/.test(wrote.body) && codexRuns().at(-1).sandbox === 'workspace-write', wrote.body);
+  const boss = await hire('Bosco', { adapter: 'codex', permissionMode: 'bypassPermissions' });
+  await ask(boss, 'hello');
+  check('codex with "bypass permissions" runs without a sandbox, because the boss chose that', codexRuns().at(-1).sandbox === 'danger-full-access');
+  const planner = await hire('Plato', { adapter: 'codex', permissionMode: 'auto' });
+  await ask(planner, 'hello');
+  check('codex never gets more freedom than its permissions asked: "auto" is workspace-write at most', codexRuns().at(-1).sandbox === 'workspace-write');
+  check('the OpenAI-compatible endpoint is only ever sent chat messages', logLines(openaiLog).every((l) => l.route !== '/chat/completions' || l.tools === false));
+
+  // Workflow steps run on any provider.
+  const repo = path.join(base, 'repo-providers');
+  mkdirSync(repo);
+  const git = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=Smoke', '-c', 'user.email=smoke@example.com', ...args], { encoding: 'utf8' });
+  must('git repo for the provider tasks', git('init', '-q').status === 0 && git('commit', '--allow-empty', '-q', '-m', 'init').status === 0 && git('remote', 'add', 'origin', 'https://github.com/smoke/providers.git').status === 0);
+  const project = await owner.request('create_project', { name: 'Providers', repoPath: repo, floorId: floor.id });
+  const steps = [cody, olly, claire].map((agent) => ({ kind: 'agent', agentId: agent.id, title: `${agent.name}'s step`, prompt: 'Say what you can see' }));
+  const flow = await owner.request('create_workflow', { floorId: floor.id, workflow: { name: 'Every provider', projectId: project.id, trigger: { kind: 'manual' }, steps } });
+  const run = await owner.request('run_workflow', { id: flow.id });
+  await world.until('the workflow run finishes', () => world.runs.get(run.id)?.status === 'finished', 60_000);
+  const stepTasks = world.runs.get(run.id).steps.map((s) => world.tasks.get(s.taskId));
+  check('workflow: a Codex, an OpenAI-compatible and a Claude Code step are each done (their task is in review)', stepTasks.every((t) => t.status === 'review') && stepTasks.map((t) => t.assigneeId).join() === [cody, olly, claire].map((a) => a.id).join(), stepTasks.map((t) => t.status).join());
+  check('workflow: the Codex step ran in its task\'s worktree and its conversation is its own provider\'s', codexRuns().at(-1).cwd.includes(`${path.sep}wt${path.sep}`) && stepTasks[0].sessionAdapter === 'codex' && stepTasks[1].sessionAdapter === 'openai-compatible' && stepTasks[2].sessionAdapter === 'claude-code');
+  check('workflow: the step\'s prompt reached each provider', codexRuns().at(-1).prompt.includes('Say what you can see') && logLines(openaiLog).some((l) => l.prompt.includes('Say what you can see')));
+
+  // Switching an agent's provider, in the Agents tab.
+  const toOpenai = await owner.request('update_agent', { id: cody.id, patch: { adapter: 'openai-compatible' } });
+  check('update_agent: the provider changes and its model starts over', toOpenai.adapter === 'openai-compatible' && toOpenai.model === null);
+  const viaEndpoint = await ask(cody, 'hello again');
+  check('switch: the next message is answered by the new provider', /fake model \(fake-model\)/.test(viaEndpoint.body), viaEndpoint.body);
+  const toClaude = await owner.request('update_agent', { id: cody.id, patch: { adapter: 'claude-code' } });
+  const viaClaude = await ask(cody, 'and now?');
+  check('switch: and back to Claude Code', toClaude.adapter === 'claude-code' && claudeSays.test(viaClaude.body), viaClaude.body);
+  check('update_agent: an unknown provider is refused', /Unknown provider/.test(await failure(owner.request('update_agent', { id: cody.id, patch: { adapter: 'gemini' } })) ?? ''));
+  const busy = await post('@Edie slow job fake:slow=2500');
+  await find('Edie starts the slow job', (m) => m.id === busy.id && m.deliveries[0].status === 'working');
+  check('update_agent: not while the agent is working', /is working/.test(await failure(owner.request('update_agent', { id: editor.id, patch: { adapter: 'claude-code' } })) ?? ''));
+  await answerTo(busy, editor);
+
+  // The backup model: off by default, then on for the floor.
+  check('the backup model is off by default', floor.backup === null && !backupNotices().length);
+  const off = await post('@Olly this one fails fake:limit');
+  const offNote = await failedReplyTo(off);
+  check('backup off: a limit is a failed turn, with no switch', /could not answer: HTTP 429/.test(offNote.body) && !backupNotices().length && world.agents.get(olly.id).backupUntil === null && world.agents.get(olly.id).adapter === 'openai-compatible', offNote.body);
+  check('update_floor: an unknown backup provider is refused', /Unknown provider/.test(await failure(owner.request('update_floor', { id: floor.id, patch: { backup: 'gemini' } })) ?? ''));
+  await owner.request('update_floor', { id: floor.id, patch: { backup: 'claude-code' } });
+  const t0 = Date.now();
+  setClock(t0);
+  const limited = await post('@Olly this one fails fake:limit');
+  const notice = await find('the backup notice', (m) => m.notice?.kind === 'backup' && m.notice.agentId === olly.id);
+  check('backup on: a limit posts the notice in the channel', notice.body === 'Olly hit the OpenAI-compatible limit. Switched to the backup model, Claude.' && notice.notice.from === 'openai-compatible' && notice.notice.to === 'claude-code' && notice.notice.reason === 'limit', notice.body);
+  const rescued = await answerTo(limited, olly);
+  check('backup on: the same prompt is answered by the backup provider', claudeSays.test(rescued.body) && /this one fails/.test(rescued.body) && world.messages.get(limited.id).deliveries[0].status === 'done', rescued.body);
+  const olly1 = world.agents.get(olly.id);
+  check('backup on: the agent keeps its own provider and will be retried later', olly1.adapter === 'openai-compatible' && olly1.backupUntil === t0 + 30 * 60_000, String(olly1.backupUntil));
+  const openaiCalls = () => logLines(openaiLog).filter((l) => l.route === '/chat/completions').length;
+  const callsBefore = openaiCalls();
+  const still = await ask(olly, 'still on the backup?');
+  check('on the backup: later messages go to the backup, with no new notice', claudeSays.test(still.body) && openaiCalls() === callsBefore && backupNotices().length === 1, still.body);
+  setClock(t0 + 31 * 60_000);
+  const retried = await ask(olly, 'back on your own?');
+  check('later: the primary provider is tried again', /fake model \(fake-model\)/.test(retried.body) && openaiCalls() === callsBefore + 1, retried.body);
+
+  // Another provider failing, and another backup.
+  const rex = await hire('Rex', { adapter: 'codex', permissionMode: 'acceptEdits' });
+  await ask(rex, 'warm up');
+  await post('@Rex hit the wall fake:limit');
+  await find('the Codex backup notice', (m) => m.notice?.kind === 'backup' && m.notice.agentId === rex.id);
+  const rexNotice = [...world.messages.values()].find((m) => m.notice?.kind === 'backup' && m.notice.agentId === rex.id);
+  const rexReply = await find('Rex on the backup', (m) => m.author.kind === 'agent' && m.author.id === rex.id && /hit the wall/.test(m.body));
+  check('a Codex limit switches to the backup too, and the backup answers', rexNotice.body === 'Rex hit the Codex limit. Switched to the backup model, Claude.' && claudeSays.test(rexReply.body), rexNotice.body);
+  openai.kill();
+  await sleep(300);
+  setClock(t0 + 62 * 60_000);
+  await post('@Olly are you there?');
+  const down = await find('the unreachable notice', (m) => m.notice?.kind === 'backup' && m.notice.agentId === olly.id && m.notice.reason === 'unreachable');
+  const downReply = await find('Olly after the outage', (m) => m.author.kind === 'agent' && m.author.id === olly.id && /are you there/.test(m.body));
+  check('an endpoint that cannot be reached switches to the backup, and says so', down.body === 'Olly could not reach OpenAI-compatible. Switched to the backup model, Claude.' && claudeSays.test(downReply.body), down.body);
+
+  // Claude Code's own plan limit, with Codex as the backup.
+  await owner.request('update_floor', { id: floor.id, patch: { backup: 'codex' } });
+  await post('@Claire stop right there fake:claudelimit');
+  const claireNotice = await find('the Claude backup notice', (m) => m.notice?.kind === 'backup' && m.notice.agentId === claire.id);
+  const claireReply = await find('Claire on Codex', (m) => m.author.kind === 'agent' && m.author.id === claire.id && /stop right there/.test(m.body));
+  check('a Claude Code plan limit switches to Codex, running read-only because Claire asks before acting', claireNotice.body === 'Claire hit the Claude limit. Switched to the backup model, Codex.' && /fake Codex \(sandbox: read-only\)/.test(claireReply.body), claireReply.body);
+  await owner.request('update_floor', { id: floor.id, patch: { backup: null } });
+
+  // An agent from one prompt: drafted, reviewed, hired.
+  check('draft_agent: needs a description', /prompt is required/.test(await failure(owner.request('draft_agent', { prompt: '  ' })) ?? ''));
+  const asked = await owner.request('draft_agent', { prompt: `A meticulous release manager who checks changelogs fake:reply=${encode({ name: 'Rhea', role: 'Release manager', instructions: 'You check every changelog entry against the merged work.', provider: 'codex' })}` });
+  check('draft_agent: Claude drafts the name, role, instructions and provider', asked.by === 'claude' && asked.name === 'Rhea' && asked.role === 'Release manager' && /changelog entry/.test(asked.instructions) && asked.adapter === 'codex', JSON.stringify(asked));
+  const plain = await owner.request('draft_agent', { prompt: 'a careful code reviewer for pull requests that wants a local model' });
+  check('draft_agent: without an answer from a model, a plain draft', plain.by === 'basic' && plain.name === null && plain.role === 'Careful code reviewer' && /careful code reviewer for pull requests/.test(plain.instructions) && plain.adapter === 'openai-compatible', JSON.stringify(plain));
+  const polite = await owner.request('draft_agent', { prompt: 'a poet fake:reply=not-json' });
+  check('draft_agent: an answer that is not a draft is not used', polite.by === 'basic' && polite.adapter === 'claude-code');
+  await owner.request('update_floor', { id: floor.id, patch: { desks: 9 } });
+  const hired = await hire(asked.name, { role: asked.role, instructions: `${asked.instructions} Be brief.`, adapter: asked.adapter });
+  await world.until('the hire shows up', () => world.agents.has(hired.id));
+  check('the reviewed draft is hired like any agent: a desk, the edited text, its provider', hired.name === 'Rhea' && hired.adapter === 'codex' && hired.instructions.endsWith('Be brief.') && hired.floorId === floor.id);
+  await hire('Filler');
+  check('the desk rule is unchanged: a full floor refuses another hire', /No free desk/.test(await failure(hire('Late')) ?? ''));
+
+  rmSync(clockFile, { force: true });
+}
+
 /** Follows a client's tasks, workflow runs and channel messages as events update them. */
 function watchWorld(client) {
   const snap = client.first.snapshot;
@@ -393,6 +586,8 @@ function watchWorld(client) {
     tasks: new Map(snap.tasks.map((t) => [t.id, t])),
     runs: new Map(snap.workflowRuns.map((r) => [r.id, r])),
     messages: new Map(snap.channelMessages.map((m) => [m.id, m])),
+    channels: new Map(snap.channels.map((c) => [c.id, c])),
+    agents: new Map(snap.agents.map((a) => [a.id, a])),
     async until(what, pred, ms = 30_000) {
       for (const deadline = Date.now() + ms; ; await sleep(50)) {
         if (pred()) return;
@@ -407,6 +602,8 @@ function watchWorld(client) {
     if (e.type === 'task') world.tasks.set(e.task.id, e.task);
     else if (e.type === 'workflow_run') world.runs.set(e.run.id, e.run);
     else if (e.type === 'channel_message') world.messages.set(e.message.id, e.message);
+    else if (e.type === 'channel') world.channels.set(e.channel.id, e.channel);
+    else if (e.type === 'agent') world.agents.set(e.agent.id, e.agent);
   });
   return world;
 }

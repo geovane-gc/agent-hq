@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Agent, Project, Task } from '@agent-hq/protocol';
+import type { ProviderInfo } from '@agent-hq/protocol/providers';
 
 const MAX_MEMORY_CHARS = 8000;
 
@@ -30,8 +31,10 @@ export function buildSystemPrompt(opts: {
   memoryPath: string;
   /** The agent runs on a teammate's machine: its branch must be pushed for others to see it. */
   remote: boolean;
+  /** What the agent's provider can do: the prompt only promises the tools it has. */
+  provider: ProviderInfo;
 }): string {
-  const { agent, project, task, memoryPath, remote } = opts;
+  const { agent, project, task, memoryPath, remote, provider } = opts;
   let memory = readFileSync(memoryPath, 'utf8');
   if (memory.length > MAX_MEMORY_CHARS) memory = `${memory.slice(0, MAX_MEMORY_CHARS)}\n…(truncated)`;
 
@@ -45,10 +48,16 @@ export function buildSystemPrompt(opts: {
     workspace = 'You work directly in the project directory, which may be shared with teammates. Keep changes focused.';
   }
 
-  const board = agent.isManager
+  const board = !provider.mcp ? '' : agent.isManager
     ? 'You are a coordinator. Use the agent-hq tools (list_team, list_projects, list_tasks, create_task, assign_task) to break work into well-scoped tasks and delegate them to teammates whose roles fit. Write each brief so it can be done without further context. Do work yourself only when delegating would be slower.'
     : 'You can inspect the office board with the agent-hq tools (list_team, list_projects, list_tasks).';
-  const channel = 'Your floor has a channel where the players and agents talk. Messages addressed to you arrive as prompts and your final message of the turn is posted there as your reply. Use post_to_channel to say something unprompted and hand_off_task to give a teammate a task by name.';
+  const channel = provider.mcp
+    ? 'Your floor has a channel where the players and agents talk. Messages addressed to you arrive as prompts and your final message of the turn is posted there as your reply. Use post_to_channel to say something unprompted and hand_off_task to give a teammate a task by name.'
+    : 'Your floor has a channel where the players and agents talk. Messages addressed to you arrive as prompts and your final message of the turn is posted there as your reply.';
+  const tools = provider.tools ? '' : 'You are a chat model without tools: you cannot read or edit files or run commands, so answer in text only. Say so when asked to do something that needs them.';
+  const notes = provider.tools
+    ? `Your persistent notes${project ? ' for this project' : ''} live at ${memoryPath}. Before finishing a task, update them with durable learnings (conventions, commands, pitfalls). Keep them short. Current notes:\n<notes>\n${memory}\n</notes>`
+    : `Your notes${project ? ' for this project' : ''}, written by earlier sessions (you cannot change them):\n<notes>\n${memory}\n</notes>`;
 
   return [
     `You are ${agent.name}, a ${agent.role} at Agent HQ, a virtual office where a human lead works with a team of AI agents. The lead may type to you directly in this terminal.`,
@@ -56,9 +65,10 @@ export function buildSystemPrompt(opts: {
     workspace,
     board,
     channel,
+    tools,
     'Never change global or system configuration on this machine (for example `git config --global`). If git has no identity, use `git -c user.name=... -c user.email=...` for that command or ask the lead.',
     agent.instructions.trim(),
-    `Your persistent notes${project ? ' for this project' : ''} live at ${memoryPath}. Before finishing a task, update them with durable learnings (conventions, commands, pitfalls). Keep them short. Current notes:\n<notes>\n${memory}\n</notes>`,
+    notes,
     task ? 'When you finish the task, reply with a brief summary of what you did and anything the lead should review.' : '',
   ].filter(Boolean).join('\n\n');
 }

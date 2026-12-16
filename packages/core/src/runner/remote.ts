@@ -53,6 +53,11 @@ export class RemoteRunner implements Runner {
     };
   }
 
+  /** A teammate's machine is not probed: its runner reports a missing provider when a session starts. */
+  health(): Promise<[]> {
+    return Promise.resolve([]);
+  }
+
   cleanup(project: Project, task: Task): Promise<boolean> {
     return new Promise((resolve) => {
       const id = randomUUID();
