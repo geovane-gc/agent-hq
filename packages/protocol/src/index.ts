@@ -339,7 +339,7 @@ export interface TakeoverRequest {
   createdAt: number;
 }
 
-export interface Snapshot extends TycoonSnapshot, PlayerMailSnapshot, MediaSnapshot, DecorSnapshot, ChannelSnapshot {
+export interface Snapshot extends TycoonSnapshot, PlayerMailSnapshot, MediaSnapshot, DecorSnapshot, ChannelSnapshot, WorkflowSnapshot {
   you: User;
   users: User[];
   /** Everyone's connected Claude accounts (metadata only). */
@@ -400,13 +400,14 @@ export type ServerEvent =
   | PlayerMailEvent
   | MediaEvent
   | DecorEvent
-  | ChannelEvent;
+  | ChannelEvent
+  | WorkflowEvent;
 
 // ---------------------------------------------------------------- commands (client -> server)
 
 type AgentEditable = 'name' | 'role' | 'model' | 'instructions' | 'permissionMode' | 'floorId' | 'isManager' | 'integrations' | 'appearance';
 
-export interface Commands extends HostCommands, WhiteboardCommands, PlayerMailCommands, MediaCommands, DecorCommands, ChannelCommands {
+export interface Commands extends HostCommands, WhiteboardCommands, PlayerMailCommands, MediaCommands, DecorCommands, ChannelCommands, WorkflowCommands {
   create_building: { args: { name: string; kind: BuildingKind; color?: string }; result: Building };
   update_building: { args: { id: ID; patch: Partial<Pick<Building, 'name' | 'kind' | 'color' | 'facade' | 'sign'>> }; result: Building };
   remove_building: { args: { id: ID }; result: null };
@@ -1110,10 +1111,14 @@ export type ChannelAuthor = { kind: 'user' | 'agent'; id: ID } | { kind: 'system
 
 /**
  * What a message announces beyond its text, so the channel can show it as an
- * event. Later orchestration features add their kinds here (a workflow step
- * waiting for approval, an agent switching to its backup model).
+ * event. Later orchestration features add their kinds here (an agent switching
+ * to its backup model).
  */
-export type ChannelNotice = { kind: 'handoff'; fromAgentId: ID; toAgentId: ID };
+export type ChannelNotice =
+  | { kind: 'handoff'; fromAgentId: ID; toAgentId: ID }
+  /** A workflow run's progress. `approval` carries the step (with `runId`, the gate's id) a player has to answer. */
+  | { kind: 'workflow'; runId: ID; event: 'started' | 'finished' | 'stopped' }
+  | { kind: 'workflow'; runId: ID; event: 'approval'; step: number };
 
 /** queued: in the agent's line. working: the agent is answering. done/failed: its reply (or the failure) is posted. */
 export type ChannelDeliveryStatus = 'queued' | 'working' | 'done' | 'failed';
@@ -1157,4 +1162,96 @@ export interface ChannelCommands {
   post_channel_message: { args: { channelId?: ID; text: string }; result: ChannelMessage };
   /** Agents only: gives a task to a teammate on the floor by name; it waits in their line when they are busy. */
   hand_off_task: { args: { to: string; task: string }; result: ChannelMessage };
+}
+
+// ================================================================ orchestration: workflows
+// A floor's workflow is a name, a trigger and ordered steps. An agent step is
+// a real board task for that agent (worktree, branch, review); an approval step
+// waits for a player. A run starts the steps one after the other: a step starts
+// when the one before is done (its task reached review or done), and the run
+// reports in the floor's channel. Runs keep going across a host restart: they
+// live in the office database and follow their tasks. Scheduled triggers fire
+// while the host runs; a time that passes while it is off is not made up.
+// Hooked in through `Snapshot extends WorkflowSnapshot`, `ServerEvent |
+// WorkflowEvent` and `Commands extends WorkflowCommands`.
+
+/** Times are `HH:MM` on the host's clock; `weekday` 0 is Sunday. Run now works for every trigger. */
+export type WorkflowTrigger =
+  | { kind: 'manual' }
+  | { kind: 'daily'; time: string }
+  | { kind: 'weekly'; weekday: number; time: string };
+
+export type WorkflowStep =
+  /** `title` and `prompt` become the board task's title and description. */
+  | { kind: 'agent'; agentId: ID; title: string; prompt: string }
+  /** The run waits here until the player it runs for approves; rejecting stops it. */
+  | { kind: 'approval'; title: string };
+
+/** What a player edits. */
+export interface WorkflowInput {
+  name: string;
+  /** The floor's project every agent step's task belongs to. */
+  projectId: ID;
+  trigger: WorkflowTrigger;
+  steps: WorkflowStep[];
+}
+
+export interface Workflow extends WorkflowInput {
+  id: ID;
+  floorId: ID;
+  /** The player it runs for: its agents' Claude accounts do the work, and its scheduled runs and approvals are theirs. */
+  ownerId: ID;
+  createdAt: number;
+}
+
+/** queued: not reached yet (or its task waits in the agent's line). working: its task is out. waiting: needs a player's OK. */
+export type WorkflowStepState = 'queued' | 'working' | 'waiting' | 'done';
+
+export interface WorkflowRunStep {
+  /** The step as it was when the run started; editing the workflow leaves runs alone. */
+  step: WorkflowStep;
+  state: WorkflowStepState;
+  /** The board task of an agent step, once started. */
+  taskId: ID | null;
+}
+
+export interface WorkflowRun {
+  id: ID;
+  workflowId: ID;
+  floorId: ID;
+  /** Where its tasks go, as the workflow had it when the run started. */
+  projectId: ID;
+  /** The workflow's name when the run started. */
+  name: string;
+  by: 'manual' | 'schedule';
+  /** Who the run is for: the only player who may approve its approval steps. */
+  userId: ID;
+  status: 'running' | 'finished' | 'stopped';
+  steps: WorkflowRunStep[];
+  /** Why a stopped run stopped. */
+  stopReason: string | null;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+export interface WorkflowSnapshot {
+  workflows: Workflow[];
+  /** Each workflow's latest run, running or ended. */
+  workflowRuns: WorkflowRun[];
+}
+
+export type WorkflowEvent =
+  | { type: 'workflow'; workflow: Workflow }
+  | { type: 'workflow_removed'; id: ID }
+  /** A run started or moved along; it replaces the workflow's previous one. */
+  | { type: 'workflow_run'; run: WorkflowRun };
+
+export interface WorkflowCommands {
+  create_workflow: { args: { floorId: ID; workflow: WorkflowInput }; result: Workflow };
+  update_workflow: { args: { id: ID; workflow: WorkflowInput }; result: Workflow };
+  remove_workflow: { args: { id: ID }; result: null };
+  /** Runs it for you: every agent step must be an agent on your Claude account. */
+  run_workflow: { args: { id: ID }; result: WorkflowRun };
+  /** Only the player the run is for. `step` is the approval being answered, so a stale click answers nothing else. */
+  resolve_workflow_approval: { args: { runId: ID; step: number; decision: 'approve' | 'reject' }; result: WorkflowRun };
 }

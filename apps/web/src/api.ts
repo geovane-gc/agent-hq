@@ -88,6 +88,10 @@ function applyEvent(world: Snapshot, e: ServerEvent): Snapshot {
     case 'channel': return { ...world, channels: upsert(world.channels, e.channel) };
     case 'channel_removed': return { ...world, channels: without(world.channels, e.id), channelMessages: world.channelMessages.filter((m) => m.channelId !== e.id) };
     case 'channel_message': return { ...world, channelMessages: upsert(world.channelMessages, e.message).slice(-CHANNEL_MESSAGES_KEPT) };
+    // orchestration: workflows
+    case 'workflow': return { ...world, workflows: upsert(world.workflows, e.workflow) };
+    case 'workflow_removed': return { ...world, workflows: without(world.workflows, e.id), workflowRuns: world.workflowRuns.filter((r) => r.workflowId !== e.id) };
+    case 'workflow_run': return { ...world, workflowRuns: [...world.workflowRuns.filter((r) => r.workflowId !== e.run.workflowId), e.run] };
     default: return world;
   }
 }

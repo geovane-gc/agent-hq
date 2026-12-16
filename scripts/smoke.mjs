@@ -37,6 +37,8 @@ const dirs = {
 };
 for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
 const fakeLog = path.join(base, 'fake-claude.log');
+// The core's clock for workflow schedules: the test sets the time by writing a number of ms here.
+const clockFile = path.join(base, 'clock');
 const coreLogFile = path.join(base, 'core.log');
 
 // Everything below (the core, its agents, the fake CLI) sees only the temp dirs.
@@ -49,6 +51,7 @@ Object.assign(process.env, {
   FAKE_CLAUDE_LOG: fakeLog,
   FAKE_CLAUDE_MCP: 'agent-hq',
   FAKE_CLAUDE_DELAY: '150',
+  AGENT_HQ_CLOCK_FILE: clockFile,
 });
 
 // ------------------------------------------------------------------ reporting
@@ -75,14 +78,33 @@ function fakeEvents() {
 
 const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
+/** Stops the core with SIGTERM; true when it exited by itself. */
+async function stopCore() {
+  const exited = new Promise((r) => core.once('exit', r));
+  core.kill('SIGTERM');
+  const done = await Promise.race([exited.then(() => true), sleep(10_000).then(() => false)]);
+  if (!done) { core.kill('SIGKILL'); await exited; }
+  return done;
+}
+
+/** Starts the core on `port`; true once it listens. */
+async function startCore(port) {
+  const from = coreLog.length;
+  core = spawn(process.execPath, ['packages/core/src/index.ts', '--data-dir', dirs.data, '--port', String(port)], {
+    cwd: ROOT, env: process.env, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const onOut = (d) => { coreLog += d; };
+  core.stdout.setEncoding('utf8').on('data', onOut);
+  core.stderr.setEncoding('utf8').on('data', onOut);
+  return Promise.race([
+    new Promise((r) => { const t = setInterval(() => { if (/open: http/.test(coreLog.slice(from))) { clearInterval(t); r(true); } }, 100); }),
+    new Promise((r) => core.once('exit', () => r(false))),
+    sleep(30_000).then(() => false),
+  ]);
+}
+
 async function shutdown() {
-  if (core && core.exitCode === null && core.signalCode === null) {
-    const exited = new Promise((r) => core.once('exit', r));
-    core.kill('SIGTERM');
-    const done = await Promise.race([exited.then(() => true), sleep(10_000).then(() => false)]);
-    if (!done) { core.kill('SIGKILL'); await exited; }
-    check('core shuts down on SIGTERM', done);
-  }
+  if (core && core.exitCode === null && core.signalCode === null) check('core shuts down on SIGTERM', await stopCore());
   // Agent sessions must not outlive the core.
   const pids = [...new Set(fakeEvents().filter((e) => e.action === 'session_start').map((e) => e.pid))];
   for (let i = 0; i < 30 && pids.some(isAlive); i++) await sleep(100);
@@ -161,17 +183,7 @@ async function main() {
   must('fake claude: seeded default login', seed.status === 0, seed.stderr.trim());
 
   const port = await freePort();
-  core = spawn(process.execPath, ['packages/core/src/index.ts', '--data-dir', dirs.data, '--port', String(port)], {
-    cwd: ROOT, env: process.env, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const onOut = (d) => { coreLog += d; };
-  core.stdout.setEncoding('utf8').on('data', onOut);
-  core.stderr.setEncoding('utf8').on('data', onOut);
-  const started = await Promise.race([
-    new Promise((r) => { const t = setInterval(() => { if (/open: http/.test(coreLog)) { clearInterval(t); r(true); } }, 100); }),
-    new Promise((r) => core.once('exit', () => r(false))),
-    sleep(30_000).then(() => false),
-  ]);
+  const started = await startCore(port);
   must('core starts and listens', started, `port ${port}`);
   check('core reports the fake Claude Code version', /Claude Code 2\.1\.0 \(Claude Code\)/.test(coreLog));
 
@@ -271,6 +283,7 @@ async function main() {
   check('account config dir deleted', !existsSync(path.join(dirs.data, acct.configDir)));
 
   await channels(owner, snap.floors[0].id);
+  await workflows(owner, snap.floors[0].id, { port, token, wsUrl });
 
   owner.ws.close();
 
@@ -371,6 +384,158 @@ async function channels(owner, floorId) {
   const fresh = await connect(`ws://127.0.0.1:${new URL(owner.ws.url).port}/ws?token=${new URL(owner.ws.url).searchParams.get('token')}`);
   check('a new connection gets the channel history in its snapshot', fresh.first.snapshot.channelMessages.some((m) => m.id === first.id) && fresh.first.snapshot.channelMessages.some((m) => m.id === answer.id));
   fresh.ws.close();
+}
+
+/** Follows a client's tasks, workflow runs and channel messages as events update them. */
+function watchWorld(client) {
+  const snap = client.first.snapshot;
+  const world = {
+    tasks: new Map(snap.tasks.map((t) => [t.id, t])),
+    runs: new Map(snap.workflowRuns.map((r) => [r.id, r])),
+    messages: new Map(snap.channelMessages.map((m) => [m.id, m])),
+    async until(what, pred, ms = 30_000) {
+      for (const deadline = Date.now() + ms; ; await sleep(50)) {
+        if (pred()) return;
+        if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+      }
+    },
+  };
+  client.ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.type !== 'event') return;
+    const e = msg.event;
+    if (e.type === 'task') world.tasks.set(e.task.id, e.task);
+    else if (e.type === 'workflow_run') world.runs.set(e.run.id, e.run);
+    else if (e.type === 'channel_message') world.messages.set(e.message.id, e.message);
+  });
+  return world;
+}
+
+/** The error a request fails with, or null when it succeeds. */
+const failure = (promise) => promise.then(() => null, (err) => err.message);
+
+/** Workflows: runs that follow their tasks, approvals, schedules on an injected clock, and a host restart. */
+async function workflows(owner, floorId, { port, token, wsUrl }) {
+  const world = watchWorld(owner);
+  const you = owner.first.snapshot.you;
+  const repo = path.join(base, 'repo');
+  mkdirSync(repo);
+  const git = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=Smoke', '-c', 'user.email=smoke@example.com', ...args], { encoding: 'utf8' });
+  must('git repo for the workflow tasks', git('init', '-q').status === 0 && git('commit', '--allow-empty', '-q', '-m', 'init').status === 0 && git('remote', 'add', 'origin', 'https://github.com/smoke/shop.git').status === 0);
+  const project = await owner.request('create_project', { name: 'Shop', repoPath: repo, floorId });
+  const hire = (name) => owner.request('hire_agent', { name, role: 'Engineer', floorId, permissionMode: 'bypassPermissions' });
+  const [wren, quill] = [await hire('Wren'), await hire('Quill')];
+
+  const build = { kind: 'agent', agentId: wren.id, title: 'Build the cart API', prompt: 'Add the cart endpoints' };
+  const approve = { kind: 'approval', title: 'Push the branch' };
+  const notes = { kind: 'agent', agentId: quill.id, title: 'Write the release notes', prompt: '' };
+  const input = { name: 'Ship a feature', projectId: project.id, trigger: { kind: 'manual' }, steps: [build, approve, notes] };
+
+  check('create_workflow: rejects a workflow without steps', /1 to 20 steps/.test(await failure(owner.request('create_workflow', { floorId, workflow: { ...input, steps: [] } })) ?? ''));
+  check('create_workflow: rejects a time that is not HH:MM', /09:00/.test(await failure(owner.request('create_workflow', { floorId, workflow: { ...input, trigger: { kind: 'daily', time: '9am' } } })) ?? ''));
+  check('create_workflow: rejects an approval step without a title', /title is required/.test(await failure(owner.request('create_workflow', { floorId, workflow: { ...input, steps: [{ kind: 'approval', title: ' ' }] } })) ?? ''));
+  const flow = await owner.request('create_workflow', { floorId, workflow: input });
+  check('create_workflow: saved with its steps in order, for the player who made it', flow.ownerId === you.id && flow.steps.map((x) => x.title).join('|') === 'Build the cart API|Push the branch|Write the release notes');
+  const renamed = await owner.request('update_workflow', { id: flow.id, workflow: { ...input, name: 'Ship it' } });
+  check('update_workflow: renames it', renamed.name === 'Ship it' && renamed.steps.length === 3);
+
+  const messages = (pred) => [...world.messages.values()].filter(pred);
+  const notice = (run, event) => messages((m) => m.notice?.kind === 'workflow' && m.notice.runId === run.id && m.notice.event === event);
+  const task = (run, k) => world.tasks.get(world.runs.get(run.id).steps[k].taskId);
+  const state = (run, k) => world.runs.get(run.id).steps[k].state;
+  const waitsAtApproval = (run) => world.until('the run waits at its approval step', () => state(run, 0) === 'done' && state(run, 1) === 'waiting');
+
+  // A manual run of agent, approval, agent: tasks in order, a pause at the approval, Approve carries on.
+  const first = await owner.request('run_workflow', { id: flow.id });
+  check('run_workflow: the run starts for the player who asked', first.status === 'running' && first.by === 'manual' && first.userId === you.id);
+  check('run_workflow: a second run is refused while one is running', /still running/.test(await failure(owner.request('run_workflow', { id: flow.id })) ?? ''));
+  await waitsAtApproval(first);
+  const built = task(first, 0);
+  check('step 1 is a board task for its agent with the step\'s title and details', built.title === 'Build the cart API' && built.description === 'Add the cart endpoints' && built.assigneeId === wren.id && built.projectId === project.id && built.createdBy === you.id);
+  check('step 1 ran like any board task: worktree branch, and in review when the agent finished', !!built.branch && built.status === 'review', `${built.branch} ${built.status}`);
+  check('the run pauses at the approval: step 3 has no task yet', world.runs.get(first.id).steps[2].taskId === null && ![...world.tasks.values()].some((t) => t.title === 'Write the release notes'));
+  check('the channel says the run started and waits for approval, naming the step', notice(first, 'started').length === 1 && notice(first, 'approval').some((m) => m.notice.step === 1 && /Push the branch/.test(m.body)));
+  check('no hand-off is posted before the next agent step starts', messages((m) => m.notice?.kind === 'handoff' && m.body === 'Write the release notes').length === 0);
+  check('answering a step that is not waiting is refused', /already answered/.test(await failure(owner.request('resolve_workflow_approval', { runId: first.id, step: 0, decision: 'approve' })) ?? ''));
+
+  // Nothing approves on a person's behalf: another player cannot.
+  const invite = await owner.request('create_invite', { name: 'Mia' });
+  const mia = await connect(wsUrl(invite.token));
+  const denied = await failure(mia.request('resolve_workflow_approval', { runId: first.id, step: 1, decision: 'approve' }));
+  check('another player cannot approve the run\'s approval step', /Only .* can answer/.test(denied ?? ''), denied ?? 'allowed');
+  mia.ws.close();
+  await sleep(300);
+  check('the approval is still waiting after the attempts', state(first, 1) === 'waiting');
+
+  await owner.request('resolve_workflow_approval', { runId: first.id, step: 1, decision: 'approve' });
+  await world.until('the run finishes', () => world.runs.get(first.id).status === 'finished');
+  const written = task(first, 2);
+  check('after Approve step 3 becomes a task for the next agent, ending the run in review', written.title === 'Write the release notes' && written.assigneeId === quill.id && written.status === 'review');
+  const hop = messages((m) => m.notice?.kind === 'handoff' && m.body === 'Write the release notes')[0];
+  check('the hand-off between the agent steps is posted from Wren to Quill, without prompting anyone', hop?.notice.fromAgentId === wren.id && hop.notice.toAgentId === quill.id && hop.author.id === wren.id && hop.deliveries.length === 0, JSON.stringify(hop?.notice));
+  check('the channel says the run finished', notice(first, 'finished').some((m) => /3 of 3 steps/.test(m.body)));
+  check('the run keeps its steps in order: tasks were created one after the other', built.createdAt <= written.createdAt && built.updatedAt <= written.createdAt);
+
+  // Reject stops the run before the next task starts.
+  const second = await owner.request('run_workflow', { id: flow.id });
+  await waitsAtApproval(second);
+  await owner.request('resolve_workflow_approval', { runId: second.id, step: 1, decision: 'reject' });
+  const stopped = world.runs.get(second.id);
+  check('Reject stops the run, saying who rejected it', stopped.status === 'stopped' && /rejected step 2/.test(stopped.stopReason ?? ''), stopped.stopReason);
+  check('a rejected run starts no further task', stopped.steps[2].state === 'queued' && stopped.steps[2].taskId === null);
+  check('the channel says the run stopped', notice(second, 'stopped').some((m) => /stopped after 1 of 3 steps/.test(m.body)));
+  check('a stopped run cannot be approved afterwards', /already answered/.test(await failure(owner.request('resolve_workflow_approval', { runId: second.id, step: 1, decision: 'approve' })) ?? ''));
+
+  // Schedules fire on the injected clock: daily and weekly, once per time, and not while the last run is still running.
+  const day = (offset, h, m, sec) => {
+    const d = new Date(2031, 0, 1);
+    d.setDate(d.getDate() + ((7 - d.getDay()) % 7) + offset); // offset 0 is a Sunday
+    d.setHours(h, m, sec, 0);
+    return d.getTime();
+  };
+  const setClock = (ms) => writeFileSync(clockFile, String(ms));
+  setClock(day(0, 8, 59, 30));
+  const scheduled = (name, trigger) => owner.request('create_workflow', { floorId, workflow: { name, projectId: project.id, trigger, steps: [{ kind: 'approval', title: `${name}: go ahead` }] } });
+  const [daily, mondays, tuesdays] = [
+    await scheduled('Daily check', { kind: 'daily', time: '09:00' }),
+    await scheduled('Monday plan', { kind: 'weekly', weekday: 1, time: '09:00' }),
+    await scheduled('Tuesday review', { kind: 'weekly', weekday: 2, time: '09:00' }),
+  ];
+  const runOf = (workflow) => [...world.runs.values()].find((r) => r.workflowId === workflow.id);
+  await sleep(1_500);
+  check('nothing fires before its time', !runOf(daily) && !runOf(mondays) && !runOf(tuesdays));
+  setClock(day(0, 9, 0, 1));
+  await world.until('the daily workflow fires on Sunday 09:00', () => runOf(daily));
+  const dailyRun = runOf(daily);
+  check('a daily schedule fires at its time, as a scheduled run for the workflow\'s player', dailyRun.by === 'schedule' && dailyRun.userId === you.id && dailyRun.steps[0].state === 'waiting');
+  check('the channel says it started on schedule', notice(dailyRun, 'started').some((m) => /on schedule/.test(m.body)));
+  check('a weekly schedule does not fire on another weekday', !runOf(mondays) && !runOf(tuesdays));
+  setClock(day(1, 9, 0, 1));
+  await world.until('the Monday workflow fires', () => runOf(mondays));
+  check('a weekly schedule fires on its weekday', runOf(mondays).by === 'schedule');
+  await world.until('the daily workflow is skipped while its run is waiting', () => messages((m) => /"Daily check" did not start on schedule: .*still running/.test(m.body)).length === 1);
+  check('a schedule that comes due during a run does not start a second one', runOf(daily).id === dailyRun.id && !runOf(tuesdays));
+  setClock(day(2, 9, 0, 1));
+  await world.until('the Tuesday workflow fires', () => runOf(tuesdays));
+  const tuesdayRun = runOf(tuesdays);
+  await sleep(6_500);
+  check('a schedule fires once per time, not on every check', runOf(tuesdays).id === tuesdayRun.id && messages((m) => m.notice?.kind === 'workflow' && m.notice.event === 'started' && m.notice.runId === tuesdayRun.id).length === 1 && messages((m) => /"Tuesday review" did not start/.test(m.body)).length === 0);
+
+  // A run waiting for an approval survives a host restart, and Approve carries it on.
+  const third = await owner.request('run_workflow', { id: flow.id });
+  await waitsAtApproval(third);
+  owner.ws.close();
+  check('the core stops for the restart', await stopCore());
+  must('the core starts again on the same data', await startCore(port));
+  const back = await connect(wsUrl(token));
+  const kept = back.first.snapshot.workflowRuns.find((r) => r.id === third.id);
+  check('a run waiting at its approval survives a host restart', kept?.status === 'running' && kept.steps[1].state === 'waiting' && kept.steps[0].state === 'done');
+  check('the workflows are still there after the restart', back.first.snapshot.workflows.some((w) => w.id === flow.id) && back.first.snapshot.workflows.some((w) => w.id === daily.id));
+  const after = watchWorld(back);
+  await back.request('resolve_workflow_approval', { runId: third.id, step: 1, decision: 'approve' });
+  await after.until('the restarted run finishes', () => after.runs.get(third.id)?.status === 'finished');
+  check('the run carries on after the restart: step 3 is done', after.tasks.get(after.runs.get(third.id).steps[2].taskId)?.assigneeId === quill.id);
+  back.ws.close();
 }
 
 /** The headless (stream-json) fallback, driven through the core's adapter in-process, plus --resume. */
