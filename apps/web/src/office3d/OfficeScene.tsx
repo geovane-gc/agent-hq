@@ -4,11 +4,14 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { Floor, ID, Snapshot } from '@agent-hq/protocol';
 import { client } from '../api.ts';
+import { beamsOf, providerTag } from '../orchestrationView.ts';
+import { useSpeech } from '../speech.ts';
 import { floorSpot, meetingSpot } from '../whiteboards.ts';
 import { CameraFly, FirstPersonControls, IsoControls, type CameraMode } from './Controls.tsx';
 import { findInteractable } from './interact.ts';
 import { HtmlLayer, LabelScale } from './Label.tsx';
 import { Balcony } from './Balcony.tsx';
+import { Beams } from './Beams.tsx';
 import { DecorLayer } from './decor/DecorEditor.tsx';
 import { SceneLighting } from './decor/lighting.tsx';
 import { decorColliders } from './decor/placement.ts';
@@ -149,6 +152,8 @@ export function OfficeScene(props: {
   const walkable = useMemo<Rect>(() => ({ minX: plan.minX, maxX: plan.maxX, minZ: plan.minZ, maxZ: balcony.maxZ }), [plan, balcony]);
   const projectIds = new Set(world.projects.filter((p) => p.floorId === floor.id).map((p) => p.id));
   const tasks = world.tasks.filter((t) => projectIds.has(t.projectId));
+  const beams = useMemo(() => beamsOf(world, floor.id), [world.agents, world.tasks, world.workflowRuns, world.channelMessages, world.channels, floor.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { said, done } = useSpeech(world, floor.id);
   const canRecruit = world.agents.length < world.settings.maxAgents;
   const [hover, setHover] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
@@ -245,6 +250,7 @@ export function OfficeScene(props: {
             onEmpty={props.onEmptyBalcony}
           />
           <DecorLayer floor={floor} plan={plan} items={decor} decorating={!!props.decorating} />
+          <Beams beams={beams} spot={(id) => plan.slots[agents.findIndex((a) => a.id === id)]?.position ?? null} />
           {plan.slots.map((slot) => {
             const agent = agents[slot.index] ?? null;
             return (
@@ -255,6 +261,9 @@ export function OfficeScene(props: {
                 accent={floor.theme.accentColor}
                 agent={agent}
                 task={agent?.currentTaskId ? world.tasks.find((t) => t.id === agent.currentTaskId) : undefined}
+                provider={agent ? providerTag(agent, floor) : undefined}
+                said={agent ? said.findLast((s) => s.agentId === agent.id) : undefined}
+                onSaid={done}
                 selected={!!agent && agent.id === props.focusAgentId}
                 gamification={world.settings.gamification}
                 canRecruit={canRecruit}

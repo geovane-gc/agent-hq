@@ -520,6 +520,15 @@ input[role='switch']:checked::after { transform: translateX(16px); }
 .account-badge .plan { font-size: 10px; font-weight: 600; text-transform: uppercase; padding: 0 6px; border-radius: 999px; background: #3d63dd; color: #fff; }
 .account-badge .muted { color: #8d96a5; }
 .account-switch { font-size: 12px; max-width: 240px; background: #1d2433; color: #e6e9ee; border: 1px solid #3a3f4b; border-radius: 6px; padding: 2px 6px; }
+.tag-text small.tag-provider { color: #5c6470; font-size: 10px; }
+.tag-text small.tag-provider.backup { color: #a85d00; font-weight: 600; }
+.tag:has(.tag-provider.backup) { box-shadow: 0 0 0 2px #ff9f1a; }
+/* An agent's channel message, as a bubble above its desk: it rises and fades, then the scene drops it. */
+.speech {
+  width: max-content; max-width: 220px; padding: 5px 10px; background: #fff; color: #111; border: 1px solid #000; border-radius: 10px; font-size: 12px; line-height: 1.3;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.35); pointer-events: none; animation: speech 9s ease-out forwards;
+}
+@keyframes speech { 0% { transform: translateY(14px); opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
 .tag-text small.tag-account { color: #7a6a2a; font-size: 10px; }
 .takeover-pending { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #ffd9a0; }
 .takeover-alerts { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 7; }

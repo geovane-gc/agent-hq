@@ -219,6 +219,8 @@ async function main() {
   }).map((i) => i.id);
   check('pixel view: sprites cover the catalog footprints in four turns', misfit.length === 0, misfit.join(', '));
 
+  await orchestrationView();
+
   const token = readFileSync(path.join(dirs.data, 'owner-token'), 'utf8').trim();
   const wsUrl = (t) => `ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(t)}`;
   const rejected = await connect(wsUrl('not-the-token')).then(() => null, (err) => err.code);
@@ -579,6 +581,63 @@ async function providers(owner, buildingId, { wsUrl, token }) {
   rmSync(clockFile, { force: true });
 }
 
+/** What the office draws of the orchestration (apps/web/src/orchestrationView.ts), from worlds built by hand. */
+async function orchestrationView() {
+  const { beamsOf, gatesFor, providerTag, speechOf } = await import(pathToFileURL(path.join(ROOT, 'apps/web/src/orchestrationView.ts')).href);
+  const agent = (id, floorId, extra = {}) => ({ id, name: id.toUpperCase(), floorId, adapter: 'claude-code', backupUntil: null, ...extra });
+  const agents = [agent('ada', 'f1'), agent('ben', 'f1'), agent('cy', 'f1'), agent('dee', 'f2')];
+  const channels = [{ id: 'ch1', floorId: 'f1' }, { id: 'ch2', floorId: 'f2' }];
+  const task = (id, status) => ({ id, status });
+  const flowStep = (agentId, state, taskId = null) => ({ step: { kind: 'agent', agentId, title: `${agentId}'s step`, prompt: '' }, state, taskId });
+  const gate = (state) => ({ step: { kind: 'approval', title: 'Push it' }, state, taskId: null });
+  const run = (steps, extra = {}) => ({ id: 'r1', floorId: 'f1', userId: 'you', name: 'Ship it', status: 'running', steps, ...extra });
+  const world = (extra = {}) => ({ agents, channels, tasks: [], workflowRuns: [], channelMessages: [], you: { id: 'you' }, ...extra });
+  const pair = (list) => list.map((b) => `${b.fromId}>${b.toId}`).join();
+
+  const handedOver = world({ tasks: [task('t1', 'in_progress')], workflowRuns: [run([flowStep('ada', 'done', 't0'), gate('done'), flowStep('ben', 'working', 't1')])] });
+  const beams = beamsOf(handedOver, 'f1');
+  check('hand-off beam: a workflow step its receiver works on has one beam, from the agent step before it', pair(beams) === 'ada>ben' && beams[0].title === "ben's step", pair(beams));
+  const quiet = (label, w, floor = 'f1') => check(`hand-off beam: ${label} has none`, beamsOf(w, floor).length === 0, pair(beamsOf(w, floor)));
+  quiet('a step whose task is in the receiver\'s line', world({ ...handedOver, tasks: [task('t1', 'todo')] }));
+  quiet('a step whose task is handed back for review', world({ ...handedOver, tasks: [task('t1', 'review')] }));
+  quiet('a step that is done', world({ ...handedOver, workflowRuns: [run([flowStep('ada', 'done', 't0'), gate('done'), flowStep('ben', 'done', 't1')])] }));
+  quiet('a run that ended', world({ ...handedOver, workflowRuns: [{ ...handedOver.workflowRuns[0], status: 'finished' }] }));
+  quiet('an approval step that waits', world({ workflowRuns: [run([flowStep('ada', 'done', 't0'), gate('waiting'), flowStep('ben', 'queued')])] }));
+  quiet('the first step (nobody gave it)', world({ tasks: [task('t0', 'in_progress')], workflowRuns: [run([flowStep('ada', 'working', 't0'), flowStep('ben', 'queued')])] }));
+  quiet('an agent giving to itself', world({ tasks: [task('t1', 'in_progress')], workflowRuns: [run([flowStep('ada', 'done', 't0'), flowStep('ada', 'working', 't1')])] }));
+  quiet('another floor', handedOver, 'f2');
+
+  const handoff = (status, extra = {}) => ({ id: 'm1', channelId: 'ch1', author: { kind: 'agent', id: 'ada' }, body: 'Review my branch', notice: { kind: 'handoff', fromAgentId: 'ada', toAgentId: 'cy' }, deliveries: [{ agentId: 'cy', status }], ...extra });
+  check('hand-off beam: a hand-off in the channel lasts while its receiver answers it', pair(beamsOf(world({ channelMessages: [handoff('working')] }), 'f1')) === 'ada>cy');
+  quiet('a hand-off still in the receiver\'s line', world({ channelMessages: [handoff('queued')] }));
+  quiet('an answered hand-off', world({ channelMessages: [handoff('done')] }));
+  quiet('a hand-off from another floor\'s channel', world({ channelMessages: [handoff('working', { channelId: 'ch2' })] }));
+  const both = world({ ...handedOver, channelMessages: [handoff('working', { notice: { kind: 'handoff', fromAgentId: 'ada', toAgentId: 'ben' }, deliveries: [{ agentId: 'ben', status: 'working' }] })] });
+  check('hand-off beam: the same giver and receiver by workflow and channel draw one beam', pair(beamsOf(both, 'f1')) === 'ada>ben');
+
+  const floor = { backup: 'codex' };
+  const soon = Date.now() + 60_000;
+  const own = providerTag(agent('ada', 'f1'), floor);
+  const onBackup = providerTag(agent('ada', 'f1', { backupUntil: soon }), floor);
+  const expired = providerTag(agent('ada', 'f1', { backupUntil: Date.now() - 1 }), floor);
+  const noBackup = providerTag(agent('ada', 'f1', { backupUntil: soon }), { backup: null });
+  check('provider tag: an agent on its own provider shows it, with no backup marker', own.label === 'Claude' && !own.onBackup);
+  check('provider tag: while its backup has its turns it shows the backup, marked', onBackup.label === 'Codex' && onBackup.onBackup);
+  check('provider tag: the marker goes once the retry time has passed, and when the floor has no backup', !expired.onBackup && expired.label === 'Claude' && !noBackup.onBackup && noBackup.label === 'Claude');
+
+  const said = (id, extra = {}) => ({ id, channelId: 'ch1', author: { kind: 'agent', id: 'ada' }, body: 'Done: the cart API.', notice: null, deliveries: [], ...extra });
+  const speak = (messages, seen = []) => speechOf(world({ channelMessages: messages }), 'f1', new Set(seen));
+  check('speech: an agent\'s message not yet seen is a bubble above it', JSON.stringify(speak([said('s1')])) === JSON.stringify([{ id: 's1', agentId: 'ada', text: 'Done: the cart API.' }]));
+  check('speech: what was seen, a player\'s message, a system notice and another floor\'s agent are not', speak([said('s1'), said('s2', { author: { kind: 'user', id: 'you' } }), said('s3', { author: { kind: 'system' } }), said('s4', { channelId: 'ch2', author: { kind: 'agent', id: 'dee' } })], ['s1']).length === 0);
+  check('speech: a long message is cut to a short bubble', speak([said('s5', { body: 'x'.repeat(200) })])[0].text.length === 46);
+  check('speech: a hand-off says who got the task', speak([said('s6', { body: 'Write the notes', notice: { kind: 'handoff', fromAgentId: 'ada', toAgentId: 'ben' } })])[0].text === 'Gave the task to BEN: Write the notes');
+
+  const waiting = world({ workflowRuns: [run([flowStep('ada', 'done', 't0'), gate('waiting')])] });
+  const gates = gatesFor(waiting);
+  check('approval gate: a run waiting at an approval for you is listed with its step', gates.length === 1 && gates[0].runId === 'r1' && gates[0].step === 1 && gates[0].title === 'Push it', JSON.stringify(gates));
+  check('approval gate: not listed for another player, for another floor, once answered or once the run ended', gatesFor({ ...waiting, you: { id: 'mia' } }).length === 0 && gatesFor(waiting, 'f2').length === 0 && gatesFor(world({ workflowRuns: [run([flowStep('ada', 'done', 't0'), gate('done')])] })).length === 0 && gatesFor(world({ workflowRuns: [run([gate('waiting')], { status: 'stopped' })] })).length === 0);
+}
+
 /** Follows a client's tasks, workflow runs and channel messages as events update them. */
 function watchWorld(client) {
   const snap = client.first.snapshot;
@@ -615,6 +674,11 @@ const failure = (promise) => promise.then(() => null, (err) => err.message);
 async function workflows(owner, floorId, { port, token, wsUrl }) {
   const world = watchWorld(owner);
   const you = owner.first.snapshot.you;
+  // What the office would draw at every step of the runs below (apps/web/src/orchestrationView.ts), from the events the player gets.
+  const { beamsOf, gatesFor } = await import(pathToFileURL(path.join(ROOT, 'apps/web/src/orchestrationView.ts')).href);
+  const view = () => ({ agents: [...world.agents.values()], tasks: [...world.tasks.values()], workflowRuns: [...world.runs.values()], channelMessages: [...world.messages.values()], channels: [...world.channels.values()], you });
+  const beamsSeen = new Set();
+  owner.ws.addEventListener('message', () => { for (const b of beamsOf(view(), floorId)) beamsSeen.add(`${b.fromId}>${b.toId}`); });
   const repo = path.join(base, 'repo');
   mkdirSync(repo);
   const git = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=Smoke', '-c', 'user.email=smoke@example.com', ...args], { encoding: 'utf8' });
@@ -648,6 +712,7 @@ async function workflows(owner, floorId, { port, token, wsUrl }) {
   check('run_workflow: a second run is refused while one is running', /still running/.test(await failure(owner.request('run_workflow', { id: flow.id })) ?? ''));
   await waitsAtApproval(first);
   const built = task(first, 0);
+  check('the office draws no beam while the run waits at its approval, and lists the approval for the player it is for', beamsOf(view(), floorId).length === 0 && gatesFor(view(), floorId).map((g) => `${g.runId}:${g.step}`).join() === `${first.id}:1`);
   check('step 1 is a board task for its agent with the step\'s title and details', built.title === 'Build the cart API' && built.description === 'Add the cart endpoints' && built.assigneeId === wren.id && built.projectId === project.id && built.createdBy === you.id);
   check('step 1 ran like any board task: worktree branch, and in review when the agent finished', !!built.branch && built.status === 'review', `${built.branch} ${built.status}`);
   check('the run pauses at the approval: step 3 has no task yet', world.runs.get(first.id).steps[2].taskId === null && ![...world.tasks.values()].some((t) => t.title === 'Write the release notes'));
@@ -670,6 +735,7 @@ async function workflows(owner, floorId, { port, token, wsUrl }) {
   check('after Approve step 3 becomes a task for the next agent, ending the run in review', written.title === 'Write the release notes' && written.assigneeId === quill.id && written.status === 'review');
   const hop = messages((m) => m.notice?.kind === 'handoff' && m.body === 'Write the release notes')[0];
   check('the hand-off between the agent steps is posted from Wren to Quill, without prompting anyone', hop?.notice.fromAgentId === wren.id && hop.notice.toAgentId === quill.id && hop.author.id === wren.id && hop.deliveries.length === 0, JSON.stringify(hop?.notice));
+  check('the office drew one beam, from Wren to Quill, while Quill worked the last step, and none once the run ended', [...beamsSeen].join() === `${wren.id}>${quill.id}` && beamsOf(view(), floorId).length === 0 && gatesFor(view(), floorId).length === 0, [...beamsSeen].join());
   check('the channel says the run finished', notice(first, 'finished').some((m) => /3 of 3 steps/.test(m.body)));
   check('the run keeps its steps in order: tasks were created one after the other', built.createdAt <= written.createdAt && built.updatedAt <= written.createdAt);
 

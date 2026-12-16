@@ -3,6 +3,8 @@ import type { Agent, DecorItem, Floor, ID, Snapshot } from '@agent-hq/protocol';
 import { catalogItem, type CatalogItem, type DecorMount } from '@agent-hq/protocol/catalog';
 import { STATUS_LABEL } from '../agentUtil.ts';
 import { client } from '../api.ts';
+import { beamsOf, providerTag } from '../orchestrationView.ts';
+import { useSpeech } from '../speech.ts';
 import { deleteItem, editor, moveItem, placeItem, redo, undo, useEditor, type Tool } from '../office3d/decor/editor.ts';
 import { checkPlacement, GRID, poseFor, wallOf, type Pose } from '../office3d/decor/placement.ts';
 import type { FloorPlan, Rect } from '../office3d/layout.ts';
@@ -54,6 +56,8 @@ export function PixelScene(props: {
   const items = useMemo(() => world.decor.filter((d) => d.floorId === floor.id), [world.decor, floor.id]);
   const agents = useMemo(() => new Map(world.agents.map((a) => [a.id, a])), [world.agents]);
   const scene = sceneSize(size);
+  const beams = useMemo(() => beamsOf(world, floor.id), [world.agents, world.tasks, world.workflowRuns, world.channelMessages, world.channels, floor.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { said, done } = useSpeech(world, floor.id);
 
   // ---- zoom: frame what is occupied, unless the whole floor or a scale was picked
   const frame = useRef<HTMLDivElement>(null);
@@ -197,7 +201,7 @@ export function PixelScene(props: {
     const agent = d.agentId ? agents.get(d.agentId) : undefined;
     drawn.push({ key: `chair${d.index}`, depth: depthOf(d.i, d.j + CHAIR_J), node: <Furniture atlas={atlas} size={size} kind="chair" quarter={0} i={d.i} j={d.j + CHAIR_J} /> });
     drawn.push({ key: `desk${d.index}`, depth: depthOf(d.i, d.j), node: <Desk atlas={atlas} size={size} desk={d} agent={agent} clickable={decorating} onPick={(e) => pickDesk(d, e)} /> });
-    if (agent) drawn.push({ key: `agent${agent.id}`, depth: depthOf(d.i, d.j + AGENT_J), node: <Staff atlas={atlas} size={size} agent={agent} desk={d} onPick={(e) => pickDesk(d, e)} /> });
+    if (agent) drawn.push({ key: `agent${agent.id}`, depth: depthOf(d.i, d.j + AGENT_J), node: <Staff atlas={atlas} size={size} agent={agent} desk={d} tag={providerTag(agent, floor)} onPick={(e) => pickDesk(d, e)} /> });
   }
   for (const p of layout.decor) {
     if (ed.tool.kind === 'move' && decorating && p.id === ed.tool.id) continue;
@@ -215,6 +219,17 @@ export function PixelScene(props: {
     });
   }
   drawn.sort((a, b) => a.depth - b.depth);
+
+  // Where an agent stands (feet), for what is drawn between and above them.
+  const standing = (agentId: ID) => {
+    const d = layout.desks.find((x) => x.agentId === agentId);
+    return d ? project(size, d.i, d.j + AGENT_J) : null;
+  };
+  const lines = beams.flatMap((b) => {
+    const from = standing(b.fromId), to = standing(b.toId);
+    return from && to ? [{ b, x1: from[0], y1: from[1] - 44, x2: to[0], y2: to[1] - 44 }] : [];
+  });
+  const speech = said.flatMap((s) => { const at = standing(s.agentId); return at ? [{ s, at }] : []; });
 
   const ghostProp: PixelProp | null = toolEntry && ghost ? ghostPropOf(tool, toolEntry, ghost, plan, items) : null;
   const feet: Array<{ rect: TileRect; color: string }> = [];
@@ -244,6 +259,21 @@ export function PixelScene(props: {
             ))}
           </svg>
           {drawn.map((d) => <div key={d.key} className="px-slot">{d.node}</div>)}
+          {lines.length > 0 && (
+            <svg className="px-beams" width={scene.w} height={scene.h} aria-hidden>
+              {lines.map(({ b, x1, y1, x2, y2 }) => (
+                <g key={b.key} data-from={b.fromId} data-to={b.toId}>
+                  <line className="px-beam" x1={x1} y1={y1} x2={x2} y2={y2} />
+                  <rect x={Math.round((x1 + x2) / 2) - 4} y={Math.round((y1 + y2) / 2) - 3} width={8} height={6} fill="#fff" stroke="#000" />
+                </g>
+              ))}
+            </svg>
+          )}
+          {speech.map(({ s, at }) => (
+            <div key={s.id} className="px-say" style={{ left: at[0], top: at[1] - 80 }}>
+              <span className="px-say-in" onAnimationEnd={() => done(s.id)}><strong>{agents.get(s.agentId)?.name}:</strong> {s.text}</span>
+            </div>
+          ))}
           {ghostProp && <Prop atlas={atlas} size={size} plan={plan} prop={ghostProp} entry={toolEntry!} selected={false} ghost={check?.ok === false ? 'bad' : 'ok'} />}
           {feet.length > 0 && (
             <svg className="px-feet" width={scene.w} height={scene.h} aria-hidden>
@@ -327,7 +357,7 @@ function Desk({ atlas, size, desk, agent, clickable, onPick }: { atlas: LoadedAt
   );
 }
 
-function Staff({ atlas, size, agent, desk, onPick }: { atlas: LoadedAtlas; size: Size; agent: Agent; desk: PixelDesk; onPick: (e: MouseEvent) => void }) {
+function Staff({ atlas, size, agent, desk, tag, onPick }: { atlas: LoadedAtlas; size: Size; agent: Agent; desk: PixelDesk; tag: { label: string; onBackup: boolean }; onPick: (e: MouseEvent) => void }) {
   const look = STATUS_LOOK[agent.status];
   const [fw, fh] = atlas.agents.frame;
   const [x, y] = project(size, desk.i, desk.j + AGENT_J);
@@ -337,11 +367,12 @@ function Staff({ atlas, size, agent, desk, onPick }: { atlas: LoadedAtlas; size:
       className={`px-agent px-hit ${look.dim ? 'dim' : ''}`}
       style={{ left: x - fw / 2, top: y - 64, width: fw, height: fh }}
       onClick={onPick}
-      aria-label={`${agent.name}, ${STATUS_LABEL[agent.status]}`}
+      aria-label={`${agent.name}, ${STATUS_LABEL[agent.status]}, ${tag.onBackup ? `on its backup, ${tag.label}` : tag.label}`}
     >
       <span className={`px-sheet px-${look.pose}`} style={{ backgroundPositionY: -lookOf(agent.id, atlas.agents.names.length) * atlas.agents.sheetHeight }} />
       <span className="px-bubble" style={{ background: look.color }}>{look.glyph}</span>
-      <span className="px-tag">{agent.name}</span>
+      {tag.onBackup && <span className="px-backup">backup</span>}
+      <span className="px-tag">{agent.name} · {tag.label}{tag.onBackup ? ' · backup' : ''}</span>
     </button>
   );
 }

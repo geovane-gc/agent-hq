@@ -22,6 +22,7 @@ import { desktopOutdated, RESTART_TEXT } from './desktop.ts';
 import { notify } from './notify.ts';
 import { ScreenOverlay, VoiceDock } from './components/Voice.tsx';
 import { floorLabel } from './format.ts';
+import { gatesFor } from './orchestrationView.ts';
 import { CampusScene } from './office3d/CampusScene.tsx';
 import type { CameraMode } from './office3d/Controls.tsx';
 import { OfficeScene } from './office3d/OfficeScene.tsx';
@@ -124,6 +125,7 @@ export function App() {
   /** Repo agents live on the balcony: they don't take desks. */
   const floorStaff = floorAgents.filter((a) => a.kind !== 'repo');
   const unread = mailUnread(world);
+  const gates = floor ? gatesFor(world, floor.id).length : 0;
   const projectIds = projects.map((p) => p.id);
   const openTasks = world.tasks.filter((t) => projectIds.includes(t.projectId) && t.status !== 'done').length;
   const close = () => setOverlay(null);
@@ -182,7 +184,7 @@ export function App() {
         icon: '📧', label: 'Mail', hint: unread ? `${unread} unread` : 'Write to teammates · reports from the balcony crew',
         badge: unread > 0 && <span className="count-badge">{unread}</span>, onSelect: () => setOverlay({ kind: 'computer', via: 'menu' }),
       },
-      ...(view === 'office' && floor ? [{ icon: '🤝', label: 'Orchestration', hint: 'The floor\'s channel: talk to agents, hand off tasks', onSelect: () => setOverlay({ kind: 'orchestration' }) }] : []),
+      ...(view === 'office' && floor ? [{ icon: '🤝', label: 'Orchestration', hint: gates ? `${gates} waiting for your OK` : 'The floor\'s channel: talk to agents, hand off tasks', badge: gates > 0 && <span className="count-badge">{gates}</span>, onSelect: () => setOverlay({ kind: 'orchestration' }) }] : []),
       { icon: '🖍️', label: 'Whiteboards', hint: 'Draw together; boards stay in the office', onSelect: openWhiteboards },
       ...(world.economy ? [{ icon: '💼', label: 'Finances', hint: 'Cash, profit and the ledger', onSelect: openFinances }] : []),
       { icon: '📊', label: 'Usage', hint: 'Tokens and cost per agent and project', onSelect: () => setOverlay({ kind: 'usage' }) },
