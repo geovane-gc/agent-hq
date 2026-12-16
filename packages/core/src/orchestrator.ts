@@ -6,6 +6,7 @@ import type {
   Agent,
   Appearance,
   Approval,
+  ChannelMessage,
   ClaudeAccount,
   CommandName,
   Commands,
@@ -28,6 +29,7 @@ import type {
   WhiteboardCommandName,
 } from '@agent-hq/protocol';
 import { ACCOUNTS_DIR } from './accounts.ts';
+import { Channels, MAX_MESSAGE, parseMentions } from './channels.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { HAIR_COLORS, HAIR_STYLES, SKIN_TONES } from '@agent-hq/protocol/catalog';
@@ -92,6 +94,8 @@ const OWNER_ONLY = new Set<CommandName>([
   'link_project_github', 'set_github_token', 'get_github_status', 'set_voice_settings',
 ]);
 const MANAGER_COMMANDS = new Set<CommandName>(['create_task', 'assign_task']);
+/** What any agent may do through the HQ MCP tools, coordinator or not. */
+const AGENT_COMMANDS = new Set<CommandName>(['post_channel_message', 'hand_off_task']);
 
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 const randomAppearance = (shirt: string): Appearance => ({ skin: pick(SKIN_TONES), hair: pick(HAIR_COLORS), shirt, hairStyle: pick(HAIR_STYLES) });
@@ -138,6 +142,10 @@ export class Orchestrator {
   private readonly mailbox: Mailbox;
   /** Player-to-player e-mail (see player-mail.ts). */
   private readonly playerMail: PlayerMailbox;
+  /** Floor channels (see channels.ts). */
+  private readonly channels: Channels;
+  /** The channel prompt each agent is answering right now. */
+  private readonly channelTurns = new Map<ID, { messageId: ID; channelId: ID }>();
   /** Repo agents walking between the balcony and a hot desk. */
   private readonly walks = new Map<ID, NodeJS.Timeout>();
   /** Events for a single player (e.g. their account login terminal), for the server to deliver. */
@@ -160,6 +168,7 @@ export class Orchestrator {
     this.config = config;
     this.terminal = terminal;
     this.mailbox = new Mailbox(db);
+    this.channels = new Channels(db, store);
     this.playerMail = new PlayerMailbox(db, () => this.store.all('user'), (userId, event) => this.userEvents.emit('event', userId, event));
     this.media = new MediaHub(store, db, (userId, event) => this.userEvents.emit('event', userId, event));
   }
@@ -212,6 +221,11 @@ export class Orchestrator {
           this.log(agent.id, task.id, 'system', 'Agent HQ restarted while this task was running. Send a message to resume.');
         }
       }
+    }
+    // Prompts an agent was answering when the host stopped will not get a reply; the ones in line wait for dispatch below.
+    for (const { message, agentId } of this.channels.deliveries('working')) {
+      this.channels.setDelivery(message.id, agentId, 'failed');
+      this.channels.post({ channelId: message.channelId, author: { kind: 'system' }, body: 'Agent HQ restarted before the reply. Ask again.', inReplyTo: message.id });
     }
     this.ensureDefaultAccount(owner.id);
     this.refreshAccounts(owner.id).catch(() => {});
@@ -341,6 +355,8 @@ export class Orchestrator {
       economy: this.economy?.summary() ?? null,
       decor: this.decor?.items() ?? [],
       desks: this.decor?.deskSetups() ?? [],
+      channels: this.channels.all(),
+      channelMessages: actor.kind === 'user' ? this.channels.recent() : [],
     };
   }
 
@@ -361,7 +377,7 @@ export class Orchestrator {
     if (!handler) throw new Error(`Unknown command: ${command}`);
     let user: User;
     if (actor.kind === 'agent') {
-      if (!MANAGER_COMMANDS.has(command) || !actor.manager) throw new Error('Only coordinator agents can change the board');
+      if (!AGENT_COMMANDS.has(command) && !(MANAGER_COMMANDS.has(command) && actor.manager)) throw new Error('Only coordinator agents can change the board');
       user = this.owner();
     } else {
       user = actor.user;
@@ -795,6 +811,7 @@ export class Orchestrator {
       }
       if (agent.ownerId !== user.id && user.role !== 'owner') this.ownAgent(id, user);
       await this.endSession(id);
+      for (const { message } of this.channels.deliveries('queued').filter((d) => d.agentId === id)) this.channels.setDelivery(message.id, id, 'failed');
       for (const t of this.store.all('task')) {
         if (t.assigneeId === id && t.status !== 'done') this.store.patch('task', t.id, { assigneeId: null, status: t.status === 'in_progress' ? 'todo' : t.status });
       }
@@ -862,18 +879,50 @@ export class Orchestrator {
     // ---- conversations
     send_message: async ({ agentId, text }, user) => {
       const agent = this.driver(agentId, user);
-      const body = requireText(text, 'text');
-      const live = this.sessions.get(agentId);
-      if (live) {
-        live.session.send(body);
-        return null;
-      }
-      if (isRepo(agent)) throw new Error(`${agent.name} is on the balcony. Summon them, or reply to one of their reports in your inbox.`);
-      // No session: continue the current task's conversation, or start a free one.
-      const task = agent.currentTaskId ? this.store.get('task', agent.currentTaskId) : undefined;
-      if (task && task.status !== 'done') await this.startTask(agent, task, body);
-      else await this.openSession(agent, null, body);
+      await this.converse(agent, requireText(text, 'text'));
       return null;
+    },
+
+    // ---- channels
+    post_channel_message: ({ channelId, text }, user, actor) => {
+      const body = requireText(text, 'text');
+      if (body.length > MAX_MESSAGE) throw new Error(`Messages are limited to ${MAX_MESSAGE} characters`);
+      if (actor.kind === 'agent') {
+        const agent = this.store.require('agent', actor.agentId);
+        return this.channels.post({ channelId: this.channels.ofFloor(agent.floorId).id, author: { kind: 'agent', id: agent.id }, body });
+      }
+      const channel = this.channels.require(String(channelId));
+      const crew = this.store.all('agent').filter((a) => isStaff(a) && a.floorId === channel.floorId);
+      const { agents, unknown } = parseMentions(body, crew);
+      // The same rule as board work: agents run on their owner's Claude account.
+      for (const agent of agents) this.assertCanAssign(agent, user.id, actor);
+      // Without a mention, the floor's coordinator (the first one on your account) takes it.
+      const prompts = agents.length ? agents : crew.filter((a) => a.isManager && this.runsFor(a) === user.id).slice(0, 1);
+      const message = this.channels.post({ channelId: channel.id, author: { kind: 'user', id: user.id }, body, prompts: prompts.map((a) => a.id) });
+      if (unknown.length) {
+        this.channels.post({ channelId: channel.id, author: { kind: 'system' }, body: `No agent called ${unknown.map((n) => `@${n}`).join(', ')} on this floor.`, inReplyTo: message.id });
+      }
+      this.drainChannels();
+      return message;
+    },
+
+    hand_off_task: ({ to, task }, user, actor) => {
+      if (actor.kind !== 'agent') throw new Error('Only agents hand off tasks');
+      const from = this.store.require('agent', actor.agentId);
+      const brief = requireText(task, 'task');
+      if (brief.length > MAX_MESSAGE) throw new Error(`Tasks are limited to ${MAX_MESSAGE} characters`);
+      const wanted = requireText(to, 'to').replace(/^@/, '').toLowerCase();
+      const team = this.store.all('agent').filter((a) => isStaff(a) && a.floorId === from.floorId && a.id !== from.id);
+      const receiver = team.find((a) => a.id === to || a.name.toLowerCase() === wanted);
+      if (!receiver) throw new Error(`No teammate called ${to} on this floor. Teammates: ${team.map((a) => a.name).join(', ') || 'none'}`);
+      this.assertCanAssign(receiver, this.assignerOf(user, actor), actor);
+      const message = this.channels.post({
+        channelId: this.channels.ofFloor(from.floorId).id, author: { kind: 'agent', id: from.id }, body: brief,
+        notice: { kind: 'handoff', fromAgentId: from.id, toAgentId: receiver.id }, prompts: [receiver.id],
+      });
+      this.log(from.id, null, 'system', `Gave a task to ${receiver.name}: ${firstLine(brief, 120)}`);
+      this.drainChannels();
+      return message;
     },
 
     agent_terminal_open: async ({ agentId, cols, rows }, user) => {
@@ -1216,9 +1265,70 @@ export class Orchestrator {
       todo.splice(todo.indexOf(next), 1);
       this.startTask(agent, next).catch((err) => this.log(agent.id, next.id, 'error', `Could not start task: ${err.message}`));
     }
+    this.drainChannels();
+  }
+
+  // ------------------------------------------------------------------ channels
+
+  /** Gives each free agent the oldest prompt waiting in its line; board tasks come first (see dispatch). */
+  private drainChannels() {
+    for (const agent of this.store.all('agent').filter(isStaff)) {
+      if (this.channelTurns.has(agent.id) || !this.isAvailable(agent, true)) continue;
+      const next = this.channels.line(agent.id)[0];
+      if (next) this.startChannelTurn(agent, next);
+    }
+  }
+
+  private startChannelTurn(agent: Agent, message: ChannelMessage) {
+    const channel = this.channels.require(message.channelId);
+    const handoff = message.notice?.kind === 'handoff' ? this.store.get('agent', message.notice.fromAgentId) : undefined;
+    const { author } = message;
+    const from = author.kind === 'user' ? this.store.get('user', author.id)?.name : author.kind === 'agent' ? this.store.get('agent', author.id)?.name : undefined;
+    const prompt = handoff
+      ? `${handoff.name} handed you a task in #${channel.name}: ${message.body}`
+      : `${from ?? 'Someone'} in #${channel.name}: ${message.body}`;
+    this.channels.setDelivery(message.id, agent.id, 'working');
+    this.channelTurns.set(agent.id, { messageId: message.id, channelId: channel.id });
+    this.store.patch('agent', agent.id, { status: 'working', activity: `Reading #${channel.name}` });
+    this.converse(agent, prompt).catch((err) => {
+      this.endChannelTurn(agent.id, 'failed', `${agent.name} could not take the message: ${err.message}`);
+      if (this.store.get('agent', agent.id)?.status === 'working') this.store.patch('agent', agent.id, { status: 'idle', activity: null });
+    });
+  }
+
+  /**
+   * The agent's turn on a channel prompt ended: its last message is the reply.
+   * `failure`: why there is none (an error, an interrupt, a closed session).
+   */
+  private endChannelTurn(agentId: ID, status: 'done' | 'failed', text: string | null) {
+    const turn = this.channelTurns.get(agentId);
+    if (!turn) return;
+    this.channelTurns.delete(agentId);
+    this.channels.setDelivery(turn.messageId, agentId, status);
+    const agent = this.store.get('agent', agentId);
+    this.channels.post({
+      channelId: turn.channelId,
+      author: status === 'done' && agent ? { kind: 'agent', id: agentId } : { kind: 'system' },
+      body: text?.trim() || 'Finished without a written reply.',
+      inReplyTo: turn.messageId,
+    });
   }
 
   // ------------------------------------------------------------------ sessions
+
+  /** Talks to an agent: into its live session, else the current task's conversation, else a free one. */
+  private async converse(agent: Agent, body: string) {
+    const live = this.sessions.get(agent.id);
+    if (live) {
+      live.session.send(body);
+      return;
+    }
+    if (isRepo(agent)) throw new Error(`${agent.name} is on the balcony. Summon them, or reply to one of their reports in your inbox.`);
+    // No session: continue the current task's conversation, or start a free one.
+    const task = agent.currentTaskId ? this.store.get('task', agent.currentTaskId) : undefined;
+    if (task && task.status !== 'done') await this.startTask(agent, task, body);
+    else await this.openSession(agent, null, body);
+  }
 
   /** Starts (or continues) a task. `message` replaces the default task prompt. */
   private async startTask(agent: Agent, task: Task, message?: string) {
@@ -1297,6 +1407,7 @@ export class Orchestrator {
     this.sessions.delete(agentId);
     this.agentTokens.delete(live.token);
     this.clearApprovals(agentId);
+    this.endChannelTurn(agentId, 'failed', `${this.store.get('agent', agentId)?.name ?? 'The agent'}'s session was closed before it answered.`);
     if (this.store.get('agent', agentId)) this.store.patch('agent', agentId, { live: false });
     return live.session.close();
   }
@@ -1386,6 +1497,9 @@ export class Orchestrator {
         else this.log(agentId, taskId, 'result', e.interrupted ? 'Interrupted.' : 'Turn finished.', { usage: e.usage });
         if (!current) return;
         this.clearApprovals(agentId);
+        if (e.error) this.endChannelTurn(agentId, 'failed', `${agent.name} could not answer: ${e.error}`);
+        else if (e.interrupted) this.endChannelTurn(agentId, 'failed', `${agent.name} was interrupted before answering.`);
+        else this.endChannelTurn(agentId, 'done', live!.lastText);
         if (isRepo(agent) && task) {
           // Interrupted from the terminal: the caller is at the desk, keep the session.
           if (e.interrupted) this.store.patch('agent', agentId, { status: 'idle', activity: 'Interrupted — type in the terminal to continue' });
@@ -1412,6 +1526,7 @@ export class Orchestrator {
         }
         if (expected) return;
         this.clearApprovals(agentId);
+        this.endChannelTurn(agentId, 'failed', `${agent.name}'s session ended before it answered.`);
         if (e.error) this.log(agentId, taskId, 'error', `Session ended: ${e.error}`);
         if (isRepo(agent)) {
           if (task) this.finishRepoRun(agent, task, live!.lastText, e.error ?? 'The session ended before the agent finished.');

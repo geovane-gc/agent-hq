@@ -339,7 +339,7 @@ export interface TakeoverRequest {
   createdAt: number;
 }
 
-export interface Snapshot extends TycoonSnapshot, PlayerMailSnapshot, MediaSnapshot, DecorSnapshot {
+export interface Snapshot extends TycoonSnapshot, PlayerMailSnapshot, MediaSnapshot, DecorSnapshot, ChannelSnapshot {
   you: User;
   users: User[];
   /** Everyone's connected Claude accounts (metadata only). */
@@ -399,13 +399,14 @@ export type ServerEvent =
   | WhiteboardEvent
   | PlayerMailEvent
   | MediaEvent
-  | DecorEvent;
+  | DecorEvent
+  | ChannelEvent;
 
 // ---------------------------------------------------------------- commands (client -> server)
 
 type AgentEditable = 'name' | 'role' | 'model' | 'instructions' | 'permissionMode' | 'floorId' | 'isManager' | 'integrations' | 'appearance';
 
-export interface Commands extends HostCommands, WhiteboardCommands, PlayerMailCommands, MediaCommands, DecorCommands {
+export interface Commands extends HostCommands, WhiteboardCommands, PlayerMailCommands, MediaCommands, DecorCommands, ChannelCommands {
   create_building: { args: { name: string; kind: BuildingKind; color?: string }; result: Building };
   update_building: { args: { id: ID; patch: Partial<Pick<Building, 'name' | 'kind' | 'color' | 'facade' | 'sign'>> }; result: Building };
   remove_building: { args: { id: ID }; result: null };
@@ -1086,3 +1087,74 @@ export interface DecorCommands {
 }
 
 export type DecorCommandName = keyof DecorCommands;
+
+// ================================================================ orchestration: channels
+// Every floor has a channel where its players and agents talk. A player's
+// `@Name` prompts that agent (a message with no mention goes to the floor's
+// coordinator, if it has one); an agent that is busy keeps the prompt in its
+// line and answers when it is free. Agents post to the channel and hand tasks
+// to each other by name through the HQ MCP tools. Messages live in the office
+// database; the snapshot carries each channel's latest ones. Hooked in through
+// `Snapshot extends ChannelSnapshot`, `ServerEvent | ChannelEvent` and
+// `Commands extends ChannelCommands`.
+
+export interface Channel {
+  id: ID;
+  floorId: ID;
+  /** Without the "#"; floors start with "launch". */
+  name: string;
+  createdAt: number;
+}
+
+export type ChannelAuthor = { kind: 'user' | 'agent'; id: ID } | { kind: 'system' };
+
+/**
+ * What a message announces beyond its text, so the channel can show it as an
+ * event. Later orchestration features add their kinds here (a workflow step
+ * waiting for approval, an agent switching to its backup model).
+ */
+export type ChannelNotice = { kind: 'handoff'; fromAgentId: ID; toAgentId: ID };
+
+/** queued: in the agent's line. working: the agent is answering. done/failed: its reply (or the failure) is posted. */
+export type ChannelDeliveryStatus = 'queued' | 'working' | 'done' | 'failed';
+
+/** One agent the message prompts, and where that prompt stands. */
+export interface ChannelDelivery {
+  agentId: ID;
+  status: ChannelDeliveryStatus;
+}
+
+export interface ChannelMessage {
+  id: ID;
+  channelId: ID;
+  author: ChannelAuthor;
+  body: string;
+  notice: ChannelNotice | null;
+  /** Agents this message prompts, each with its own place in line; empty for plain chat. */
+  deliveries: ChannelDelivery[];
+  /** The message an agent's reply answers. */
+  inReplyTo: ID | null;
+  createdAt: number;
+}
+
+export interface ChannelSnapshot {
+  channels: Channel[];
+  /** The latest messages of every channel, oldest first. */
+  channelMessages: ChannelMessage[];
+}
+
+export type ChannelEvent =
+  | { type: 'channel'; channel: Channel }
+  | { type: 'channel_removed'; id: ID }
+  /** A new message, or an existing one whose deliveries changed. */
+  | { type: 'channel_message'; message: ChannelMessage };
+
+export interface ChannelCommands {
+  /**
+   * Players: posts to the channel (`channelId`). Agents: posts to their own
+   * floor's channel; their text prompts nobody (use hand_off_task).
+   */
+  post_channel_message: { args: { channelId?: ID; text: string }; result: ChannelMessage };
+  /** Agents only: gives a task to a teammate on the floor by name; it waits in their line when they are busy. */
+  hand_off_task: { args: { to: string; task: string }; result: ChannelMessage };
+}

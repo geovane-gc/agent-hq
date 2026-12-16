@@ -37,7 +37,7 @@
 //   FAKE_CLAUDE_VERSION        what --version prints (default "2.1.0 (Claude Code)")
 //   FAKE_CLAUDE_DEFAULT_DIR    config dir used when CLAUDE_CONFIG_DIR is unset
 //
-// Per-prompt directives (anywhere in a prompt): fake:tool=<Tool>, fake:slow=<ms>, fake:exit=<code>.
+// Per-prompt directives (anywhere in a prompt): fake:tool=<Tool>, fake:input=<URL-encoded JSON tool input>, fake:slow=<ms>, fake:exit=<code>.
 
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -500,7 +500,10 @@ class Brain {
     return { tool, delay: Number(directives.slow ?? env.FAKE_CLAUDE_DELAY ?? 300), exit: directives.exit, directives };
   }
 
-  toolInput(tool) {
+  toolInput(tool, directives = {}) {
+    if (typeof directives.input === 'string') {
+      try { return JSON.parse(decodeURIComponent(directives.input)); } catch {}
+    }
     if (env.FAKE_CLAUDE_TOOL_INPUT) {
       try { return JSON.parse(env.FAKE_CLAUDE_TOOL_INPUT); } catch {}
     }
@@ -841,7 +844,7 @@ async function interactive(opts, positionals) {
     let result = null;
     if (plan.tool) {
       const tool = plan.tool;
-      const toolInput = brain.toolInput(tool);
+      const toolInput = brain.toolInput(tool, plan.directives);
       const toolUseId = stableId('toolu_', brain.sessionId, String(brain.turn), tool);
       brain.record({ type: 'assistant', message: { role: 'assistant', model: brain.model, content: [{ type: 'tool_use', id: toolUseId, name: tool, input: toolInput }] } });
       out(`${orange('⏺')} ${bold(tool)}(${oneLine(JSON.stringify(toolInput), 70)})\n`);
@@ -966,7 +969,7 @@ async function headless(opts, positionals) {
     let result = null;
     if (plan.tool && !abort.signal.aborted) {
       const tool = plan.tool;
-      const input = brain.toolInput(tool);
+      const input = brain.toolInput(tool, plan.directives);
       const toolUseId = stableId('toolu_', brain.sessionId, String(brain.turn), tool);
       assistant([{ type: 'tool_use', id: toolUseId, name: tool, input }]);
       const pre = await hooks.fire('PreToolUse', { tool_name: tool, tool_input: input, tool_use_id: toolUseId }, tool);

@@ -48,12 +48,14 @@ export function buildSystemPrompt(opts: {
   const board = agent.isManager
     ? 'You are a coordinator. Use the agent-hq tools (list_team, list_projects, list_tasks, create_task, assign_task) to break work into well-scoped tasks and delegate them to teammates whose roles fit. Write each brief so it can be done without further context. Do work yourself only when delegating would be slower.'
     : 'You can inspect the office board with the agent-hq tools (list_team, list_projects, list_tasks).';
+  const channel = 'Your floor has a channel where the players and agents talk. Messages addressed to you arrive as prompts and your final message of the turn is posted there as your reply. Use post_to_channel to say something unprompted and hand_off_task to give a teammate a task by name.';
 
   return [
     `You are ${agent.name}, a ${agent.role} at Agent HQ, a virtual office where a human lead works with a team of AI agents. The lead may type to you directly in this terminal.`,
     project ? `Project: ${project.name}.` : '',
     workspace,
     board,
+    channel,
     'Never change global or system configuration on this machine (for example `git config --global`). If git has no identity, use `git -c user.name=... -c user.email=...` for that command or ask the lead.',
     agent.instructions.trim(),
     `Your persistent notes${project ? ' for this project' : ''} live at ${memoryPath}. Before finishing a task, update them with durable learnings (conventions, commands, pitfalls). Keep them short. Current notes:\n<notes>\n${memory}\n</notes>`,

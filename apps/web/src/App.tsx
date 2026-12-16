@@ -12,6 +12,7 @@ import { BossComputer, mailUnread, type MailTarget } from './components/MailClie
 import { Modal } from './components/Modal.tsx';
 import { SettingsModal } from './components/Settings.tsx';
 import { openFinances } from './components/Finance.tsx';
+import { OrchestrationModal } from './components/Orchestration.tsx';
 import { StartScreen, TycoonLayer, openStartScreen } from './components/StartScreen.tsx';
 import { EmptyBalconyModal, SummonModal } from './components/SummonModal.tsx';
 import { UsageModal } from './components/Usage.tsx';
@@ -40,6 +41,7 @@ type Overlay =
   | { kind: 'summon'; agentId: ID }
   | { kind: 'balcony' }
   | { kind: 'usage' }
+  | { kind: 'orchestration' }
   | { kind: 'settings'; tab?: 'general' | 'integrations' | 'team' }
   | null;
 
@@ -179,6 +181,7 @@ export function App() {
         icon: '📧', label: 'Mail', hint: unread ? `${unread} unread` : 'Write to teammates · reports from the balcony crew',
         badge: unread > 0 && <span className="count-badge">{unread}</span>, onSelect: () => setOverlay({ kind: 'computer', via: 'menu' }),
       },
+      ...(view === 'office' && floor ? [{ icon: '🤝', label: 'Orchestration', hint: 'The floor\'s channel: talk to agents, hand off tasks', onSelect: () => setOverlay({ kind: 'orchestration' }) }] : []),
       { icon: '🖍️', label: 'Whiteboards', hint: 'Draw together; boards stay in the office', onSelect: openWhiteboards },
       ...(world.economy ? [{ icon: '💼', label: 'Finances', hint: 'Cash, profit and the ledger', onSelect: openFinances }] : []),
       { icon: '📊', label: 'Usage', hint: 'Tokens and cost per agent and project', onSelect: () => setOverlay({ kind: 'usage' }) },
@@ -331,6 +334,7 @@ export function App() {
         <EmptyBalconyModal world={world} floorId={floor.id} onClose={close} onAddProject={owner ? () => setOverlay({ kind: 'project' }) : null} />
       )}
       {overlay?.kind === 'usage' && <UsageModal onClose={close} />}
+      {overlay?.kind === 'orchestration' && floor && <OrchestrationModal world={world} floor={floor} onClose={close} />}
       {overlay?.kind === 'settings' && <SettingsModal world={world} initial={overlay.tab} onClose={close} />}
       <TycoonLayer world={world} />
       <WhiteboardLayer world={world} floorId={view === 'office' ? floorId : null} />

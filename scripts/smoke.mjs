@@ -257,6 +257,8 @@ async function main() {
   check('auth logout: account removed and logged out', removal.loggedOut && !removal.warning, removal.warning ?? '');
   check('account config dir deleted', !existsSync(path.join(dirs.data, acct.configDir)));
 
+  await channels(owner, snap.floors[0].id);
+
   owner.ws.close();
 
   // What the fake saw from the core.
@@ -272,6 +274,90 @@ async function main() {
   check('auth logout ran on the account dir only', ev.filter((e) => e.action === 'auth_logout').every((e) => e.configDir.includes('claude-accounts')) && ev.some((e) => e.action === 'auth_logout'));
 
   await headless();
+}
+
+/** Follows a client's channel messages (a message is updated in place as its prompts move along). */
+function watchChannel(client) {
+  const messages = new Map(client.first.snapshot.channelMessages.map((m) => [m.id, m]));
+  client.ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.type === 'event' && msg.event.type === 'channel_message') messages.set(msg.event.message.id, msg.event.message);
+  });
+  return {
+    messages,
+    async until(what, pred, ms = 20_000) {
+      for (const deadline = Date.now() + ms; ; await sleep(50)) {
+        const hit = [...messages.values()].find(pred);
+        if (hit) return hit;
+        if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+      }
+    },
+  };
+}
+
+/** The floor's channel: posting, @mentions, the line of a busy agent, and agents handing tasks to each other. */
+async function channels(owner, floorId) {
+  const channel = owner.first.snapshot.channels.find((c) => c.floorId === floorId);
+  check('the floor has a #launch channel', channel?.name === 'launch');
+  const feed = watchChannel(owner);
+  const post = (text) => owner.request('post_channel_message', { channelId: channel.id, text });
+  const replyTo = (message, agent) => feed.until(`${agent.name}'s reply`, (m) => m.inReplyTo === message.id && m.author.kind === 'agent' && m.author.id === agent.id);
+  const encode = (input) => `fake:input=${encodeURIComponent(JSON.stringify(input))}`;
+
+  const hello = await post('Morning everyone');
+  check('post: a message with no mention and no coordinator is plain chat', hello.author.kind === 'user' && hello.body === 'Morning everyone' && hello.deliveries.length === 0);
+  const nobody = await post('@Nobody are you there?');
+  const note = await feed.until('the unknown-mention note', (m) => m.author.kind === 'system' && m.inReplyTo === nobody.id);
+  check('@mention of nobody posts a note and prompts no one', /No agent called @Nobody/.test(note.body) && nobody.deliveries.length === 0, note.body);
+
+  const floor = (name, extra = {}) => owner.request('hire_agent', { name, role: 'Engineer', floorId, permissionMode: 'bypassPermissions', ...extra });
+  const [ada, linus] = [await floor('Ada'), await floor('Linus')];
+
+  // A free agent answers a mention in the channel.
+  const first = await post('@Ada are you there?');
+  check('@mention routes the message to that agent', first.deliveries.length === 1 && first.deliveries[0].agentId === ada.id);
+  const answer = await replyTo(first, ada);
+  check('@mention to a free agent: the fake Claude CLI replies in the channel', /You said: "Boss in #launch: @Ada are you there\?"/.test(answer.body), answer.body);
+  check('the prompt is marked done once the reply is posted', feed.messages.get(first.id).deliveries[0].status === 'done');
+
+  // A busy agent keeps the prompt in its line and answers it when it is free.
+  const long = await post('@Linus long job fake:slow=2500');
+  await feed.until('Linus starts the long job', (m) => m.id === long.id && m.deliveries[0].status === 'working');
+  const second = await post('@Linus second job');
+  await sleep(400);
+  check('@mention to a busy agent: queued, not answered while the agent works', feed.messages.get(second.id).deliveries[0].status === 'queued' && ![...feed.messages.values()].some((m) => m.inReplyTo === second.id || m.inReplyTo === long.id));
+  const longReply = await replyTo(long, linus);
+  const secondReply = await replyTo(second, linus);
+  check('the queued prompt is answered after the running one, in order', secondReply.createdAt >= longReply.createdAt && /second job/.test(secondReply.body), secondReply.body);
+  check('the queued prompt is done after its reply', feed.messages.get(second.id).deliveries[0].status === 'done');
+
+  // Without a mention the floor's coordinator takes the message.
+  const grace = await floor('Grace', { isManager: true });
+  const plan = await post('Plan the week');
+  check('no mention: the floor\'s coordinator is prompted', plan.deliveries.length === 1 && plan.deliveries[0].agentId === grace.id);
+  await replyTo(plan, grace);
+
+  // An agent hands a task to another through the HQ MCP tools.
+  const task = 'Write the release notes';
+  const pass = await post(`@Ada pass this on ${encode({ to: 'Linus', task })} fake:tool=mcp__agent-hq__hand_off_task`);
+  const handoff = await feed.until('the hand-off in the channel', (m) => m.notice?.kind === 'handoff');
+  check('hand-off via MCP appears in the channel from the giver to the receiver', handoff.notice.fromAgentId === ada.id && handoff.notice.toAgentId === linus.id && handoff.body === task && handoff.author.id === ada.id, JSON.stringify(handoff.notice));
+  check('the hand-off enqueues a prompt for the receiver', handoff.deliveries.length === 1 && handoff.deliveries[0].agentId === linus.id);
+  const received = await replyTo(handoff, linus);
+  check('hand-off reaches the receiver, who answers in the channel', /Ada handed you a task in #launch: Write the release notes/.test(received.body), received.body);
+  const passReply = await replyTo(pass, ada);
+  check('the giver\'s own reply reports the tool result', /I used mcp__agent-hq__hand_off_task: Handed off\./.test(passReply.body), passReply.body);
+
+  // Agents post on their own, too.
+  const say = await post(`@Ada say it ${encode({ text: 'Status: all green' })} fake:tool=mcp__agent-hq__post_to_channel`);
+  const status = await feed.until('the agent post', (m) => m.author.kind === 'agent' && m.author.id === ada.id && m.body === 'Status: all green');
+  check('an agent posts to the channel through MCP without prompting anyone', status.deliveries.length === 0 && status.inReplyTo === null);
+  await replyTo(say, ada);
+
+  check('plain chat got no reply', ![...feed.messages.values()].some((m) => m.inReplyTo === hello.id));
+  const fresh = await connect(`ws://127.0.0.1:${new URL(owner.ws.url).port}/ws?token=${new URL(owner.ws.url).searchParams.get('token')}`);
+  check('a new connection gets the channel history in its snapshot', fresh.first.snapshot.channelMessages.some((m) => m.id === first.id) && fresh.first.snapshot.channelMessages.some((m) => m.id === answer.id));
+  fresh.ws.close();
 }
 
 /** The headless (stream-json) fallback, driven through the core's adapter in-process, plus --resume. */
