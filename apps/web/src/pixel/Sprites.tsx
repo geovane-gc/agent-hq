@@ -1,12 +1,12 @@
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import type { Agent } from '@agent-hq/protocol';
+import type { Agent, DeskItem, DeskStyle } from '@agent-hq/protocol';
 import type { CatalogItem } from '@agent-hq/protocol/catalog';
 import { STATUS_LABEL } from '../agentUtil.ts';
 import type { FloorPlan } from '../floor/layout.ts';
 import type { LoadedAtlas } from './atlas.ts';
 import { avatarUrl, dressOf } from './avatar.ts';
 import { PX_PER_M, project, tileRect, toMeters, type PixelDesk, type PixelProp, type Quarter, type Size } from './layout.ts';
-import { STATUS_LOOK } from './look.ts';
+import { DESK_ART, MONITOR_ART, STATUS_LOOK, TRINKET_ART } from './look.ts';
 import { shade } from './tint.ts';
 import type { Pose } from '../floor/placement.ts';
 import type { PixelKind } from './look.ts';
@@ -25,15 +25,30 @@ export function Furniture(props: { atlas: LoadedAtlas; size: Size; kind: PixelKi
   return <div className={`px-furniture ${props.className ?? ''}`} style={{ left: cx - ax, top: cy - ay, width: w, height: h, backgroundPosition: `-${x}px -${y}px` }}>{props.children}</div>;
 }
 
+/** What stands on a desk in its style, as sprites on the desk's own footprint: the monitors and the things on the desk. Child of the desk's sprite. */
+export function DeskTop({ atlas, style }: { atlas: LoadedAtlas; style: DeskStyle }) {
+  const [, , , , ax, ay] = atlas.furniture[DESK_ART[style.desk]].rot[0];
+  const kinds = [MONITOR_ART[style.monitors], ...Object.entries(TRINKET_ART).filter(([id]) => style.items.includes(id as DeskItem)).map(([, kind]) => kind)];
+  return (
+    <>
+      {kinds.map((kind) => {
+        const [x, y, w, h, bx, by] = atlas.furniture[kind].rot[0];
+        return <div key={kind} className="px-furniture" style={{ left: ax - bx, top: ay - by, width: w, height: h, backgroundPosition: `-${x}px -${y}px` }} />;
+      })}
+    </>
+  );
+}
+
 export function Desk({ atlas, size, desk, agent, clickable, onPick }: { atlas: LoadedAtlas; size: Size; desk: PixelDesk; agent: Agent | undefined; clickable: boolean; onPick: (e: MouseEvent) => void }) {
-  const [, , , , ax, ay] = atlas.furniture.desk.rot[0];
+  const [, , , , ax, ay] = atlas.furniture[DESK_ART[desk.style.desk]].rot[0];
   const [lx, ly] = atlas.furniture.desk.led!;
   return (
-    <Furniture atlas={atlas} size={size} kind="desk" quarter={0} i={desk.i} j={desk.j}>
+    <Furniture atlas={atlas} size={size} kind={DESK_ART[desk.style.desk]} quarter={0} i={desk.i} j={desk.j}>
       {/* A desk with someone at it is opened through its agent's button; the desk only takes clicks when it is the target. */}
       {!agent
         ? <button type="button" className="px-fill" onClick={onPick} aria-label={`Empty desk ${desk.index + 1}`} title="Empty desk" />
         : clickable && <div className="px-fill" onClick={onPick} />}
+      <DeskTop atlas={atlas} style={desk.style} />
       <i className="px-led" style={{ left: ax + lx, top: ay + ly, background: agent ? STATUS_LOOK[agent.status].color : '#5c5c68' }} />
     </Furniture>
   );

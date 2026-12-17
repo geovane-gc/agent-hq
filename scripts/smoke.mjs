@@ -207,8 +207,8 @@ async function main() {
   must('HTTP serves the web UI', page.status === 200 && /<div id="root">/.test(html), `status ${page.status}`);
 
   // Pixel view: every catalog item has a sprite in the shipped atlas, as big as the footprint the game checks placement against.
-  const { DECOR_CATALOG } = await import(pathToFileURL(path.join(ROOT, 'packages/protocol/src/catalog.ts')).href);
-  const { ART } = await import(pathToFileURL(path.join(ROOT, 'apps/web/src/pixel/look.ts')).href);
+  const { DECOR_CATALOG, DESK_MODELS, CHAIR_MODELS, DESK_ITEMS } = await import(pathToFileURL(path.join(ROOT, 'packages/protocol/src/catalog.ts')).href);
+  const { ART, DESK_ART, CHAIR_ART, MONITOR_ART, TRINKET_ART } = await import(pathToFileURL(path.join(ROOT, 'apps/web/src/pixel/look.ts')).href);
   const atlas = await (await fetch(`http://127.0.0.1:${port}/pixel/atlas.json`)).json();
   const TILE_M = 0.8;
   const noArt = DECOR_CATALOG.filter((i) => !atlas.furniture[ART[i.id]]).map((i) => i.id);
@@ -218,6 +218,9 @@ async function main() {
     return rot.length !== 4 || Math.abs(rot[0][6] - i.footprint[0] / TILE_M) > 0.01 || Math.abs(rot[0][7] - i.footprint[1] / TILE_M) > 0.01;
   }).map((i) => i.id);
   check('pixel view: sprites cover the catalog footprints in four turns', misfit.length === 0, misfit.join(', '));
+  const deskArt = [...DESK_MODELS.map((d) => DESK_ART[d.id]), ...CHAIR_MODELS.map((c) => CHAIR_ART[c.id]), ...[1, 2, 3].map((n) => MONITOR_ART[n]), ...DESK_ITEMS.map((i) => TRINKET_ART[i.id])];
+  const noDeskArt = deskArt.filter((k) => !atlas.furniture[k]);
+  check('pixel view: every desk style has a sprite, each its own', noDeskArt.length === 0 && deskArt.every((k) => k) && new Set(deskArt).size === deskArt.length, noDeskArt.join(', '));
 
   await orchestrationView();
 

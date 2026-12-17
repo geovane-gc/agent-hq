@@ -2,8 +2,8 @@
 // screen pixels. Everything the game stores is in metres on the floor plan (floor/layout.ts); this is the one
 // place that turns those into tiles.
 
-import type { Floor, FloorTheme, ID, Snapshot } from '@agent-hq/protocol';
-import { catalogItem, type CatalogItem } from '@agent-hq/protocol/catalog';
+import type { DeskStyle, Floor, FloorTheme, ID, Snapshot } from '@agent-hq/protocol';
+import { BASIC_DESK, catalogItem, type CatalogItem } from '@agent-hq/protocol/catalog';
 import { itemRect, type Pose } from '../floor/placement.ts';
 import { balconyFront, fixtures, floorPlan, meetingRoom, windowSpots, type FloorPlan, type Rect } from '../floor/layout.ts';
 import { ART, type PixelKind } from './look.ts';
@@ -40,6 +40,8 @@ export interface PixelDesk {
   /** Slot on the floor: the nth staff agent (oldest first) sits at desk n. */
   index: number;
   agentId: ID | null;
+  /** How the desk is set up: its agent's upgrades, or the basic desk. */
+  style: DeskStyle;
   /** Centre of the desk. The agent sits behind it (towards -j). */
   i: number;
   j: number;
@@ -177,7 +179,8 @@ export function layoutPixelFloor(world: Snapshot, floor: Floor): PixelFloor {
   const plan = floorPlan(floor.desks);
   const staff = world.agents.filter((a) => a.floorId === floor.id && a.kind !== 'repo').sort((a, b) => a.createdAt - b.createdAt);
   const spots = floor.theme.wall === 'glass' ? { back: [], left: [] } : windowSpots(plan);
-  const desks = deskTiles(plan).map((d) => ({ ...d, agentId: staff[d.index]?.id ?? null }));
+  const setups = new Map(world.desks.map((d) => [d.agentId, d.style]));
+  const desks = deskTiles(plan).map((d) => ({ ...d, agentId: staff[d.index]?.id ?? null, style: setups.get(staff[d.index]?.id ?? '') ?? BASIC_DESK }));
   // A pod covers its desks, the chairs behind them (towards -j) and the staff in the chairs.
   const pods = desks.filter((d) => d.index % 2 === 0).map((d) => {
     const mate = desks[d.index + 1];
@@ -185,7 +188,6 @@ export function layoutPixelFloor(world: Snapshot, floor: Floor): PixelFloor {
   });
   const fixed = fixedProps(plan, floor.theme);
   const placed = world.decor.filter((d) => d.floorId === floor.id && catalogItem(d.itemId));
-  const rectOf = (itemId: string, pose: Pose) => tileRect(plan, catalogItem(itemId)!, pose);
   const size = { i: Math.ceil((plan.maxX - plan.minX) / TILE_M), j: Math.ceil((plan.maxZ - plan.minZ) / TILE_M) };
   const decor: PixelProp[] = [
     ...fixed.map((p) => ({ id: `fixed:${p.id}`, itemId: p.itemId, kind: ART[p.itemId] ?? null, ...toTile(plan, p.x, p.z), quarter: 0 as Quarter, color: null, fixed: true })),

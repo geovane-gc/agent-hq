@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from 'react';
 import type { Agent, Floor, ID, Snapshot } from '@agent-hq/protocol';
+import { BASIC_DESK } from '@agent-hq/protocol/catalog';
 import { providerTag } from '../orchestrationView.ts';
 import { balconyFront, floorPlan } from '../floor/layout.ts';
 import { PIXEL_URL, type LoadedAtlas } from './atlas.ts';
@@ -10,7 +11,7 @@ import { depthOf, project, sceneBox, sceneSize, TILE_M, unproject, type Size } f
 import { lookOfUser, Person, presence, zOf } from './People.tsx';
 import { Door, Sign } from './Rooms.tsx';
 import { Shell } from './Shell.tsx';
-import { Furniture, Staff } from './Sprites.tsx';
+import { DeskTop, Furniture, Staff } from './Sprites.tsx';
 import { useWalk, type Walking } from './useWalk.ts';
 import { centreOf, facing, nearestFree, tileAt, yawOf, type Point } from './walk.ts';
 
@@ -120,7 +121,7 @@ export function PixelBalcony(props: {
         {layout.desks.map((d) => (
           <div key={`desk${d.index}`} className="px-slot" style={{ zIndex: zOf(depthOf(d.i, d.j)) }}>
             <Furniture atlas={atlas} size={size} kind="chair" quarter={0} i={d.i} j={d.j - 0.95} />
-            <Furniture atlas={atlas} size={size} kind="desk" quarter={0} i={d.i} j={d.j} />
+            <Furniture atlas={atlas} size={size} kind="desk" quarter={0} i={d.i} j={d.j}><DeskTop atlas={atlas} style={BASIC_DESK} /></Furniture>
           </div>
         ))}
         {layout.benches.map((b, n) => <div key={`bench${n}`} className="px-slot" style={{ zIndex: zOf(depthOf(b.i, b.j)) }}><Furniture atlas={atlas} size={size} kind="sofa" quarter={2} i={b.i} j={b.j} /></div>)}
