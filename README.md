@@ -109,7 +109,7 @@ their monitor so you can type straight into their terminal.
 tasks on the board, run each one as a real Claude Code session in its own git worktree, watch and drive them from the
 office, and play together in multiplayer. `npm run typecheck`, `npm run build` and the end-to-end smoke test
 (`npm run smoke`, 168/168 checks against fake Claude and Codex CLIs and a fake OpenAI-compatible server) pass. A few
-planned mechanics are still marked as TODOs in the code, and the app is only tested on Windows. Last commit: 2026-12-16.
+planned mechanics are still marked as TODOs in the code, and the app is run by hand on Windows and Linux only (CI also type-checks and builds on macOS). Last commit: 2026-12-16.
 
 Implemented ✅
 - Pixel campus and office, with click-to-walk players (`apps/web/src/pixel/`, sprites from `assets/pixel/`)
@@ -128,7 +128,7 @@ Implemented ✅
 Missing or partial 🚧
 - Economy "phase 2" bonuses: CI-green and no-revert payouts are configured but not applied (`packages/core/src/economy-config.ts`, `economy.ts`)
 - Room-style renovations are free in every mode; career pricing is not implemented (`packages/protocol/src/catalog.ts`)
-- macOS and Linux are supported by design but untested
+- macOS is supported by design but not run by hand yet; CI type-checks and builds it
 - No unit test suite; verification is the typecheck, build and smoke script
 - Players walk by clicking only: there is no WASD or push-to-look, and no zoom-into-the-monitor camera flight
   (the terminal opens at once)
@@ -156,7 +156,7 @@ That's all. Blender, Unity, Figma and the other tools are only needed if you ena
 Pillow is only needed to regenerate the pixel sprites. Agent HQ never asks for or stores your Claude credentials: it
 drives the `claude` CLI you already installed, so usage counts against your own plan.
 
-Tested on Windows 11; macOS and Linux are supported by design (paths, shells and binary discovery are cross-platform).
+Tested on Windows 11 and Linux (Omarchy, Hyprland, Node 26); macOS is supported by design (paths, shells and binary discovery are cross-platform).
 
 ## Quick start
 
