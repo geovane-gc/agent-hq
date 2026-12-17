@@ -1,6 +1,6 @@
 // How the Pixel view draws things: two tables, so a new status or catalog item is a row, not a branch.
 
-import type { AgentStatus, FloorMaterial, LightingPreset } from '@agent-hq/protocol';
+import type { AgentStatus, ChairModel, DeskItem, DeskModel, FloorMaterial, LightingPreset } from '@agent-hq/protocol';
 
 /** Sprites in the furniture atlas (assets/pixel/furniture.py). The desk and the chair belong to staff, not the catalog. */
 export type PixelKind =
@@ -10,7 +10,10 @@ export type PixelKind =
   | 'rug_round' | 'rug_rect' | 'rug_runner' | 'rug_grass' | 'server_rack' | 'tv_stand' | 'printer' | 'vending' | 'coffee_machine'
   | 'ping_pong' | 'foosball' | 'aquarium' | 'duck' | 'trophy' | 'dartboard'
   // What the room and the campus have that the catalog does not.
-  | 'boss_desk' | 'task_board' | 'elevator' | 'easel' | 'wall_board' | 'wall_screen' | 'tree' | 'tree_round' | 'fountain';
+  | 'boss_desk' | 'task_board' | 'elevator' | 'easel' | 'wall_board' | 'wall_screen' | 'tree' | 'tree_round' | 'fountain'
+  // A desk's style in layers, each drawn on the desk's footprint: the finish, the chair, the monitors and what stands on the desk.
+  | 'desk_walnut' | 'desk_white' | 'desk_black' | 'chair_gaming' | 'chair_executive' | 'monitors_1' | 'monitors_2' | 'monitors_3'
+  | 'desk_lamp' | 'desk_plant' | 'desk_books' | 'desk_photo' | 'desk_figure' | 'desk_stationery' | 'desk_mug';
 
 /** The pixel art of every catalog item (scripts/smoke.mjs checks that none is missing). An id with none is drawn as a plain box of its footprint, in its colour. */
 export const ART: Readonly<Record<string, PixelKind | undefined>> = {
@@ -97,5 +100,11 @@ export const LIGHT_LOOK: Readonly<Record<LightingPreset, string | null>> = {
   night: '#6f7bb8',
 };
 
-/** The finish of a desk: what its top and sides are painted. */
-export const DESK_LOOK = { classic: null, walnut: '#5e3f2a', white: '#f1efea', black: '#2a2c31' } as const;
+/** The sprite of each desk finish and chair (assets/pixel/furniture.py). */
+export const DESK_ART: Readonly<Record<DeskModel, PixelKind>> = { classic: 'desk', walnut: 'desk_walnut', white: 'desk_white', black: 'desk_black' };
+export const CHAIR_ART: Readonly<Record<ChairModel, PixelKind>> = { office: 'chair', gaming: 'chair_gaming', executive: 'chair_executive' };
+export const MONITOR_ART: Readonly<Record<1 | 2 | 3, PixelKind>> = { 1: 'monitors_1', 2: 'monitors_2', 3: 'monitors_3' };
+/** What stands on a desk, drawn in this order: the back of the desk first. */
+export const TRINKET_ART: Readonly<Record<DeskItem, PixelKind>> = {
+  lamp: 'desk_lamp', plant: 'desk_plant', books: 'desk_books', photo: 'desk_photo', figure: 'desk_figure', stationery: 'desk_stationery', mug: 'desk_mug',
+};

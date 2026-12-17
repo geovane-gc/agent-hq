@@ -73,6 +73,12 @@ FOOTPRINT_M = {
     'tree_round': (0.9, 0.9),
     'fountain': (1.6, 1.6),
 }
+# A desk's style (packages/protocol DeskStyle) as layers: the desk by finish, the chairs, then what stands on the desk. Each layer is
+# drawn on the desk's own footprint, so they stack at the same anchor.
+DESK_KINDS = ['desk_walnut', 'desk_white', 'desk_black', 'monitors_1', 'monitors_2', 'monitors_3',
+              'desk_lamp', 'desk_plant', 'desk_books', 'desk_photo', 'desk_figure', 'desk_stationery', 'desk_mug']
+FOOTPRINT_M.update({kind: FOOTPRINT_M['desk'] for kind in DESK_KINDS})
+FOOTPRINT_M.update({'chair_gaming': FOOTPRINT_M['chair'], 'chair_executive': FOOTPRINT_M['chair']})
 ORDER = list(FOOTPRINT_M)
 # Wall items hang on the wall: the sprite's anchor is the middle of the footprint edge on the wall, which is where the game
 # keeps their position (office3d/decor/placement.ts poseFor), not the footprint's centre.
@@ -109,12 +115,67 @@ DEFS['table'] = dict(w=1.6, d=0.9, parts=[
     part(0.4, 0.3, 0.18, 0.18, 5, '#ffffff', z=10),
     part(0.95, 0.25, 0.45, 0.35, 1, '#e2733a', z=10),
 ])
-DEFS['desk'] = dict(w=2.0, d=0.9, parts=[
-    part(0, 0, 2, 0.9, 26, '#e9e2d0', top='#f7f2e4', decals=[('f', 0.1, 1.9, 18, 20, '#d6ccb4')]),
-    part(0.55, 0.18, 0.9, 0.14, 20, '#3a3d4a', z=29, decals=[('b', 0.62, 1.38, 32, 46, '#1b2a5a')]),
-    part(0.9, 0.2, 0.2, 0.1, 3, '#3a3d4a', z=26),
-    part(0.6, 0.45, 0.7, 0.2, 1, '#f4f4f4', z=26),
-    part(1.6, 0.5, 0.15, 0.15, 5, '#e24a4a', z=26),
+# The desk in units where it is 2 wide and 0.9 deep; its top is 26 px up.
+DESK_W, DESK_D, TOP = 2.0, 0.9, 26
+DESK_FINISH = {
+    'desk': dict(body='#e9e2d0', top='#f7f2e4', keys='#f4f4f4', decals=[('f', 0.1, 1.9, 18, 20, '#d6ccb4')]),
+    'desk_walnut': dict(body='#6a4530', top='#82583d', keys='#2a2d3a', decals=[
+        ('f', 0.1, 1.9, 18, 20, '#4a2f20'), ('f', 0.1, 1.9, 9, 10, '#523624'), ('f', 0.1, 1.9, 3, 4, '#523624'),
+        ('f', 0.4, 0.9, 12, 14, '#8c6246'), ('f', 1.1, 1.6, 6, 8, '#8c6246')]),
+    'desk_white': dict(body='#f2f3f6', top='#ffffff', keys='#3a3d4a', decals=[
+        ('f', 0.1, 1.9, 21, 23, '#b9bec9'), ('dot', 'f', 0.95, 12, '#8a92a3', 4), ('dot', 'f', 1.05, 12, '#8a92a3', 4)]),
+    'desk_black': dict(body='#34363d', top='#42454e', keys='#9aa0ad', decals=[
+        ('f', 0.1, 1.9, 18, 20, '#1c1d21'), ('f', 0.1, 1.9, 22, 23, '#6a7080'), ('dot', 'f', 0.95, 11, '#c9ced8', 3), ('dot', 'f', 1.05, 11, '#c9ced8', 3)]),
+}
+for kind, f in DESK_FINISH.items():
+    DEFS[kind] = dict(w=DESK_W, d=DESK_D, parts=[
+        part(0, 0, DESK_W, DESK_D, TOP, f['body'], top=f['top'], decals=f['decals']),
+        part(0.6, 0.45, 0.7, 0.2, 1, f['keys'], z=TOP),
+    ])
+
+
+def monitor(u, v, w, h=20):
+    return [part(u + w / 2 - 0.1, v + 0.02, 0.2, 0.1, 3, '#3a3d4a', z=TOP),
+            part(u, v, w, 0.14, h, '#3a3d4a', z=TOP + 3, decals=[('b', u + 0.07, u + w - 0.07, TOP + 6, TOP + h, '#1b2a5a')])]
+
+
+# One monitor stands centred; more share the desk, narrower, the extras to the sides a little forward.
+MONITORS = {
+    1: monitor(0.55, 0.18, 0.9),
+    2: monitor(0.69, 0.18, 0.62, 17) + monitor(1.35, 0.24, 0.62, 17),
+    3: monitor(0.69, 0.18, 0.62, 17) + monitor(0.03, 0.24, 0.62, 17) + monitor(1.35, 0.24, 0.62, 17),
+}
+for n, parts in MONITORS.items():
+    DEFS[f'monitors_{n}'] = dict(w=DESK_W, d=DESK_D, parts=parts)
+DEFS['desk_lamp'] = dict(w=DESK_W, d=DESK_D, parts=[
+    part(0.06, 0.04, 0.18, 0.14, 2, '#2a2d3a', z=TOP),
+    part(0.14, 0.09, 0.03, 0.03, 16, '#2a2d3a', z=TOP + 2),
+    part(0.04, 0.02, 0.22, 0.18, 5, '#ffe9a8', z=TOP + 17, top='#fff6d0'),
+])
+DEFS['desk_plant'] = dict(w=DESK_W, d=DESK_D, parts=[
+    part(1.72, 0.1, 0.18, 0.16, 6, '#c4673f', z=TOP),
+    part(1.7, 0.08, 0.22, 0.2, 9, '#3f8a45', z=TOP + 6, top='#5fc46a'),
+    part(1.76, 0.12, 0.1, 0.1, 5, '#4fb35a', z=TOP + 15, top='#7fd88a'),
+])
+DEFS['desk_books'] = dict(w=DESK_W, d=DESK_D, parts=[
+    part(0.08, 0.4, 0.34, 0.24, 4, '#3d63dd', z=TOP),
+    part(0.1, 0.41, 0.32, 0.22, 4, '#e5484d', z=TOP + 4),
+    part(0.07, 0.4, 0.3, 0.24, 4, '#30a46c', z=TOP + 8),
+])
+# A frame turned to show its face to the right, its photo a patch of sky.
+DEFS['desk_photo'] = dict(w=DESK_W, d=DESK_D, parts=[
+    part(1.86, 0.58, 0.05, 0.28, 12, '#2b2f36', z=TOP, decals=[('r', 0.62, 0.82, TOP + 3, TOP + 10, '#8fc1e8')]),
+])
+DEFS['desk_figure'] = dict(w=DESK_W, d=DESK_D, parts=[
+    part(1.7, 0.4, 0.14, 0.14, 8, '#ffcf33', z=TOP),
+    part(1.73, 0.43, 0.08, 0.08, 6, '#ffcf33', z=TOP + 8, decals=[('f', 1.75, 1.8, TOP + 11, TOP + 13, '#f76b15')]),
+])
+DEFS['desk_stationery'] = dict(w=DESK_W, d=DESK_D, parts=[
+    part(0.12, 0.66, 0.3, 0.2, 2, '#3d7dd8', z=TOP, top='#e8eefc'),
+    part(0.46, 0.7, 0.07, 0.07, 6, '#e2733a', z=TOP),
+])
+DEFS['desk_mug'] = dict(w=DESK_W, d=DESK_D, parts=[
+    part(1.5, 0.66, 0.15, 0.15, 5, '#e24a4a', z=TOP),
 ])
 SHELF_BOOKS = ['#e2733a', '#3d7dd8', '#4fb35a', '#f2c94c', '#9b5de5', '#e24a4a', '#2a9d8f']
 DEFS['shelf'] = dict(w=1.8, d=0.55, parts=[
@@ -145,6 +206,24 @@ DEFS['chair'] = dict(w=0.7, d=0.7, parts=[
     part(0.07, 0.1, 0.56, 0.55, 4, '#e2733a', z=12),
     part(0.07, 0.02, 0.56, 0.1, 26, '#e2733a', z=14),
 ])
+DEFS['chair_gaming'] = dict(w=0.7, d=0.7, parts=[
+    part(0.3, 0.3, 0.1, 0.1, 12, '#2a2d3a'),
+    part(0.04, 0.27, 0.62, 0.16, 2, '#2a2d3a'),
+    part(0.07, 0.1, 0.56, 0.55, 4, '#23252d', z=12),
+    part(0.04, 0.1, 0.62, 0.1, 6, '#e5484d', z=12),
+    part(0.1, 0.02, 0.5, 0.1, 40, '#23252d', z=14, decals=[('f', 0.2, 0.28, 16, 38, '#e5484d'), ('f', 0.42, 0.5, 16, 38, '#e5484d')]),
+    part(0.17, 0.0, 0.36, 0.12, 8, '#e5484d', z=54),
+])
+DEFS['chair_executive'] = dict(w=0.7, d=0.7, parts=[
+    part(0.3, 0.3, 0.1, 0.1, 12, '#2a2d3a'),
+    part(0.04, 0.27, 0.62, 0.16, 2, '#2a2d3a'),
+    part(0.07, 0.1, 0.56, 0.55, 5, '#7a4a2a', z=12, top='#8d5a35'),
+    part(0.05, 0.1, 0.07, 0.5, 10, '#5a361f', z=17),
+    part(0.58, 0.1, 0.07, 0.5, 10, '#5a361f', z=17),
+    part(0.1, 0.0, 0.5, 0.14, 50, '#7a4a2a', z=14, top='#8d5a35', decals=[('f', 0.18, 0.52, 22, 24, '#5a361f'), ('f', 0.18, 0.52, 36, 38, '#5a361f')]),
+])
+
+
 def metric(kind, parts):
     """A kind authored in metres on the catalog footprint (heights in pixels), so one metre becomes 1/TILE_M tiles."""
     w, d = FOOTPRINT_M[kind]

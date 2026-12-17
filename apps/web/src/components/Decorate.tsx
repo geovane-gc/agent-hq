@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import type { Agent, DeskItem, DeskStyle, Floor, FloorTheme, Snapshot } from '@agent-hq/protocol';
 import {
   BASIC_DESK, CHAIR_MODELS, catalogItem, DECOR_CATALOG, DECOR_CATEGORIES, DESK_ITEMS, DESK_MODELS, deskStyleCost, EXTRA_MONITOR_PRICE,
@@ -7,7 +7,7 @@ import {
 import { usd } from '../format.ts';
 import { deleteItem, editor, recolorItem, redo, setDesks, setTheme, undo, useEditor } from '../floor/editor.ts';
 import { PIXEL_URL, usePixelAtlas } from '../pixel/atlas.ts';
-import { ART, FLOOR_LOOK } from '../pixel/look.ts';
+import { ART, CHAIR_ART, DESK_ART, FLOOR_LOOK, type PixelKind } from '../pixel/look.ts';
 import { COLORS } from './forms.tsx';
 import '../decor.css';
 
@@ -32,14 +32,21 @@ function Price({ world, price }: { world: Snapshot; price: number }) {
 
 // ---------------------------------------------------------------- items
 
-/** An item's picture: its sprite from the Pixel atlas, scaled to the card (the category's icon until the sprites load, or when it has none). */
+/** A sprite from the Pixel atlas, scaled to fit the box (nothing until the atlas loads). */
+function Sprite({ kind, box }: { kind: PixelKind; box: [number, number] }) {
+  const { atlas } = usePixelAtlas();
+  if (!atlas) return null;
+  const [x, y, w, h] = atlas.furniture[kind].rot[0];
+  const scale = Math.min(2, box[0] / w, box[1] / h);
+  return <span className="decor-sprite" aria-hidden style={{ width: w, height: h, backgroundImage: `url(${PIXEL_URL}furniture.png)`, backgroundPosition: `-${x}px -${y}px`, transform: `scale(${scale})` }} />;
+}
+
+/** An item's picture: its sprite, or the category's icon until the sprites load, or when it has none. */
 function Thumb({ entry }: { entry: CatalogItem }) {
   const { atlas } = usePixelAtlas();
   const kind = ART[entry.id];
   if (!atlas || !kind) return <span className="decor-thumb-wait" aria-hidden>{DECOR_CATEGORIES.find((c) => c.id === entry.category)?.icon}</span>;
-  const [x, y, w, h] = atlas.furniture[kind].rot[0];
-  const scale = Math.min(2, 88 / w, 72 / h);
-  return <span className="decor-sprite" aria-hidden style={{ width: w, height: h, backgroundImage: `url(${PIXEL_URL}furniture.png)`, backgroundPosition: `-${x}px -${y}px`, transform: `scale(${scale})` }} />;
+  return <Sprite kind={kind} box={[88, 72]} />;
 }
 
 function ItemCard({ world, entry, active }: { world: Snapshot; entry: CatalogItem; active: boolean }) {
@@ -236,11 +243,11 @@ function DeskTab({ world, floor, staff }: { world: Snapshot; floor: Floor; staff
       <section>
         <h4>Desk</h4>
         <div className="row">
-          {DESK_MODELS.map((d) => <button key={d.id} type="button" className={`small ${style.desk === d.id ? '' : 'ghost'}`} onClick={() => change({ desk: d.id })}>{d.name}{d.price ? ` · ${usd(d.price)}` : ''}</button>)}
+          {DESK_MODELS.map((d) => <button key={d.id} type="button" className={`small ${style.desk === d.id ? '' : 'ghost'}`} onClick={() => change({ desk: d.id })}><span className="decor-opt"><Sprite kind={DESK_ART[d.id]} box={[64, 44]} /></span>{d.name}{d.price ? ` · ${usd(d.price)}` : ''}</button>)}
         </div>
         <h4>Chair</h4>
         <div className="row">
-          {CHAIR_MODELS.map((c) => <button key={c.id} type="button" className={`small ${style.chair === c.id ? '' : 'ghost'}`} onClick={() => change({ chair: c.id })}>{c.name}{c.price ? ` · ${usd(c.price)}` : ''}</button>)}
+          {CHAIR_MODELS.map((c) => <button key={c.id} type="button" className={`small ${style.chair === c.id ? '' : 'ghost'}`} onClick={() => change({ chair: c.id })}><span className="decor-opt"><Sprite kind={CHAIR_ART[c.id]} box={[64, 44]} /></span>{c.name}{c.price ? ` · ${usd(c.price)}` : ''}</button>)}
         </div>
       </section>
       <section>

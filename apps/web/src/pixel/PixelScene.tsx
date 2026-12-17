@@ -18,7 +18,7 @@ import { Desk, Furniture, Prop, Staff } from './Sprites.tsx';
 import {
   AGENT_J, CHAIR_J, depthOf, layoutPixelFloor, project, sceneBox, sceneSize, tileRect, toMeters, toTile, unproject, type PixelProp, type Quarter, type RoomAction, type RoomPiece, type TileRect,
 } from './layout.ts';
-import { ART, LIGHT_LOOK } from './look.ts';
+import { ART, CHAIR_ART, LIGHT_LOOK } from './look.ts';
 import '../pixel.css';
 
 // The office as pixel art: the same world, drawn as isometric sprites. Sprites are DOM elements in painter's order
@@ -193,7 +193,7 @@ export function PixelScene(props: {
   };
   for (const d of layout.desks) {
     const agent = d.agentId ? agents.get(d.agentId) : undefined;
-    drawn.push({ key: `chair${d.index}`, depth: depthOf(d.i, d.j + CHAIR_J), node: <Furniture atlas={atlas} size={size} kind="chair" quarter={0} i={d.i} j={d.j + CHAIR_J} /> });
+    drawn.push({ key: `chair${d.index}`, depth: depthOf(d.i, d.j + CHAIR_J), node: <Furniture atlas={atlas} size={size} kind={CHAIR_ART[d.style.chair]} quarter={0} i={d.i} j={d.j + CHAIR_J} /> });
     drawn.push({ key: `desk${d.index}`, depth: depthOf(d.i, d.j), node: <Desk atlas={atlas} size={size} desk={d} agent={agent} clickable={decorating} onPick={(e) => pickDesk(d, e)} /> });
     if (agent) drawn.push({ key: `agent${agent.id}`, depth: depthOf(d.i, d.j + AGENT_J), node: <Staff atlas={atlas} size={size} agent={agent} at={{ i: d.i, j: d.j + AGENT_J }} tag={providerTag(agent, floor)} onPick={(e) => pickDesk(d, e)} /> });
   }
