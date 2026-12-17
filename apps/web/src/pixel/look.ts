@@ -1,6 +1,6 @@
 // How the Pixel view draws things: two tables, so a new status or catalog item is a row, not a branch.
 
-import type { AgentStatus } from '@agent-hq/protocol';
+import type { AgentStatus, FloorMaterial, LightingPreset } from '@agent-hq/protocol';
 
 /** Sprites in the furniture atlas (assets/pixel/furniture.py). The desk and the chair belong to staff, not the catalog. */
 export type PixelKind =
@@ -8,7 +8,9 @@ export type PixelKind =
   | 'armchair' | 'side_table' | 'bench' | 'beanbag' | 'meeting_table' | 'cabinet' | 'cactus' | 'planter' | 'palm' | 'hanging_plant'
   | 'arc_lamp' | 'table_lamp' | 'neon_sign' | 'wall_sconce' | 'poster' | 'painting' | 'clock' | 'wall_shelf' | 'world_map' | 'corkboard'
   | 'rug_round' | 'rug_rect' | 'rug_runner' | 'rug_grass' | 'server_rack' | 'tv_stand' | 'printer' | 'vending' | 'coffee_machine'
-  | 'ping_pong' | 'foosball' | 'aquarium' | 'duck' | 'trophy' | 'dartboard';
+  | 'ping_pong' | 'foosball' | 'aquarium' | 'duck' | 'trophy' | 'dartboard'
+  // What the room and the campus have that the catalog does not.
+  | 'boss_desk' | 'task_board' | 'elevator' | 'easel' | 'wall_board' | 'wall_screen' | 'tree' | 'tree_round' | 'fountain';
 
 /** The pixel art of every catalog item (scripts/smoke.mjs checks that none is missing). An id with none is drawn as a plain box of its footprint, in its colour. */
 export const ART: Readonly<Record<string, PixelKind | undefined>> = {
@@ -69,9 +71,31 @@ export const STATUS_LOOK: Readonly<Record<AgentStatus, { pose: Pose; glyph: stri
   offline: { pose: 'idle', glyph: '-', color: '#8a8f9c', dim: true },
 };
 
-/** Which of the `count` looks an agent wears: stable for an id. */
-export function lookOf(agentId: string, count: number): number {
-  let h = 0;
-  for (const c of agentId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h % count;
-}
+/**
+ * How a floor's style looks in pixels. The default style (oak planks, paint in #e9e4da, daylight) is the art as drawn;
+ * the rest tints it: a floor colour over the planks, the wall colour scaled from the default, a colour multiplied over the room.
+ */
+export const DEFAULT_WALL_COLOR = '#e9e4da';
+export const FLOOR_LOOK: Readonly<Record<FloorMaterial, { color: string; alpha: number; alt?: string }>> = {
+  wood: { color: '#c99a62', alpha: 0 },
+  wood_light: { color: '#e3cfae', alpha: 0.6 },
+  wood_dark: { color: '#6b4a33', alpha: 0.65 },
+  herringbone: { color: '#b98a5e', alpha: 0.4 },
+  carpet: { color: '#3d5a8a', alpha: 0.9 },
+  carpet_gray: { color: '#6d7480', alpha: 0.9 },
+  concrete: { color: '#9aa0a6', alpha: 0.92 },
+  tiles: { color: '#e8ecef', alpha: 0.92 },
+  checker: { color: '#2b2b33', alpha: 0.95, alt: '#d8d8de' },
+  terrazzo: { color: '#d8d2c6', alpha: 0.88 },
+};
+/** Multiplied over the whole room: what the light does to it. */
+export const LIGHT_LOOK: Readonly<Record<LightingPreset, string | null>> = {
+  daylight: null,
+  warm: '#ffe0b8',
+  cool: '#d4e4ff',
+  evening: '#e0a58a',
+  night: '#6f7bb8',
+};
+
+/** The finish of a desk: what its top and sides are painted. */
+export const DESK_LOOK = { classic: null, walnut: '#5e3f2a', white: '#f1efea', black: '#2a2c31' } as const;

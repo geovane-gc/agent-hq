@@ -24,6 +24,7 @@ import { ScreenOverlay, VoiceDock } from './components/Voice.tsx';
 import { floorLabel } from './format.ts';
 import { gatesFor } from './orchestrationView.ts';
 import { CampusScene } from './office3d/CampusScene.tsx';
+import { PixelCampus } from './pixel/Campus.tsx';
 import type { CameraMode } from './office3d/Controls.tsx';
 import { OfficeScene } from './office3d/OfficeScene.tsx';
 import { PixelScene } from './pixel/PixelScene.tsx';
@@ -50,6 +51,17 @@ type Overlay =
 /** How the office is shown: the two 3D cameras, or pixel art. */
 type Mode = CameraMode | 'pixel';
 
+/** Pixel is the way in: whoever last chose a 3D camera before it became the default is brought over once, and may switch back. */
+function initialMode(): Mode {
+  const MIGRATED = 'hq-pixel-default';
+  if (remember<string>(MIGRATED, '') !== '1') {
+    store(MIGRATED, '1');
+    store('hq-camera', 'pixel');
+    return 'pixel';
+  }
+  return remember<Mode>('hq-camera', 'pixel');
+}
+
 function remember<T extends string>(key: string, fallback: T): T {
   try { return (localStorage.getItem(key) as T) || fallback; } catch { return fallback; }
 }
@@ -60,7 +72,7 @@ function store(key: string, value: string) {
 export function App() {
   const { connection, world, lobby } = useClient();
   const [view, setView] = useState<'campus' | 'office'>(() => remember('hq-view', 'office'));
-  const [mode, setMode] = useState<Mode>(() => remember('hq-camera', 'iso'));
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [floorId, setFloorId] = useState<ID | null>(() => remember<string>('hq-floor', '') || null);
   /** Agent whose monitor the camera is flying into / showing. */
   const [focusAgentId, setFocusAgentId] = useState<ID | null>(null);
@@ -196,13 +208,21 @@ export function App() {
   ];
 
   return (
-    <div className={view === 'office' && mode === 'pixel' ? 'app pixel-ui' : 'app'}>
+    <div className={mode === 'pixel' ? 'app pixel-ui' : 'app'}>
       {view === 'campus' ? (
-        <CampusScene
-          world={world}
-          onEnterFloor={(id) => { setFloorId(id); setView('office'); }}
-          onNewBuilding={owner ? () => setOverlay({ kind: 'building' }) : null}
-        />
+        mode === 'pixel' ? (
+          <PixelCampus
+            world={world}
+            onEnterFloor={(id) => { setFloorId(id); setView('office'); }}
+            onNewBuilding={owner ? () => setOverlay({ kind: 'building' }) : null}
+          />
+        ) : (
+          <CampusScene
+            world={world}
+            onEnterFloor={(id) => { setFloorId(id); setView('office'); }}
+            onNewBuilding={owner ? () => setOverlay({ kind: 'building' }) : null}
+          />
+        )
       ) : floor ? (
         mode === 'pixel' ? (
           <PixelScene
@@ -212,6 +232,11 @@ export function App() {
             onFocused={() => setTerminalAgentId(focusAgentId)}
             onOpenAgent={openAgent}
             onRecruit={() => setOverlay({ kind: 'hire' })}
+            onBoard={() => setOverlay({ kind: 'board' })}
+            onElevator={nextFloor}
+            onTerminal={() => setOverlay({ kind: 'computer' })}
+            onSummon={(agentId) => setOverlay({ kind: 'summon', agentId })}
+            onEmptyBalcony={() => setOverlay({ kind: 'balcony' })}
             decorating={decorating}
           />
         ) : (

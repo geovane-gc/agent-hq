@@ -62,11 +62,22 @@ FOOTPRINT_M = {
     'duck': (0.8, 0.9),
     'trophy': (0.6, 0.6),
     'dartboard': (0.6, 0.08),
+    # Not in the catalog: what the room itself has (the boss room, the boards, the elevator, the meeting room's screen) and the campus.
+    'boss_desk': (2.2, 1.05),
+    'task_board': (3.2, 0.1),
+    'elevator': (1.9, 0.3),
+    'easel': (1.7, 0.66),
+    'wall_board': (2.4, 0.06),
+    'wall_screen': (2.8, 0.06),
+    'tree': (0.8, 0.8),
+    'tree_round': (0.9, 0.9),
+    'fountain': (1.6, 1.6),
 }
 ORDER = list(FOOTPRINT_M)
 # Wall items hang on the wall: the sprite's anchor is the middle of the footprint edge on the wall, which is where the game
 # keeps their position (office3d/decor/placement.ts poseFor), not the footprint's centre.
-WALL = {'hanging_plant', 'neon_sign', 'wall_sconce', 'poster', 'painting', 'clock', 'wall_shelf', 'world_map', 'corkboard', 'dartboard'}
+WALL = {'hanging_plant', 'neon_sign', 'wall_sconce', 'poster', 'painting', 'clock', 'wall_shelf', 'world_map', 'corkboard', 'dartboard',
+        'task_board', 'elevator', 'wall_board', 'wall_screen'}
 
 # Which face a decal is on, seen after a quarter turn (only +i and +j faces are visible).
 VISIBLE = {
@@ -301,6 +312,34 @@ metric('aquarium', [
     part(0, 0, 1.3, 0.5, 3, '#3a3f4b', z=44, top='#4a505e'),
 ])
 
+# The room's own furniture. Wall items show the +j (or +i) face; their boards and screens are filled in by the game (sticky notes,
+# the board's picture, the shared screen) over the flat faces drawn here.
+metric('boss_desk', [
+    part(0, 0, 2.2, 1.05, 28, '#5e3f2a', top='#7a5236', decals=[
+        ('f', 0.12, 0.8, 3, 24, '#4a3022'), ('f', 0.18, 0.74, 8, 9, '#c9a227'), ('f', 0.18, 0.74, 17, 18, '#c9a227'),
+        ('f', 1.4, 2.08, 3, 24, '#4a3022'), ('f', 1.46, 2.02, 8, 9, '#c9a227'), ('f', 1.46, 2.02, 17, 18, '#c9a227'),
+    ]),
+    part(0.45, 0.2, 0.7, 0.1, 20, '#2a2d3a', z=28, decals=[('b', 0.5, 1.1, 31, 46, '#1b2a5a')]),
+    part(1.2, 0.2, 0.7, 0.1, 20, '#2a2d3a', z=28, decals=[('b', 1.25, 1.85, 31, 46, '#1b2a5a')]),
+    part(0.9, 0.55, 0.7, 0.2, 1, '#f4f4f4', z=28),
+    part(1.75, 0.8, 0.3, 0.12, 4, '#e3b341', z=28),
+])
+wall_item('task_board', 40, 62, '#8a8f9c', [
+    ('f', 0.08, 3.12, 43, 99, '#fafafa'),
+    *[('f', 0.14 + 0.76 * k, 0.84 + 0.76 * k, 90, 97, c) for k, c in enumerate(['#ffd84d', '#7cc7ff', '#ffa94d', '#8ce99a'])],
+    *[('f', 0.14 + 0.76 * k, 0.15 + 0.76 * k, 44, 89, '#d9d6cc') for k in range(5)],
+])
+wall_item('elevator', 0, 78, '#7d8794', [
+    ('f', 0.1, 0.93, 2, 70, '#c9ccd4'), ('f', 0.97, 1.8, 2, 70, '#c9ccd4'), ('f', 0.93, 0.97, 2, 70, '#5f6975'),
+    ('f', 0.7, 1.2, 72, 77, '#15161c'), ('dot', 'f', 0.9, 74, '#ffb347', 2), ('dot', 'f', 1.86, 36, '#5ee06a', 2), ('dot', 'f', 1.86, 31, '#e24a4a', 2),
+])
+metric('easel', [
+    part(0.12, 0.28, 0.06, 0.06, 26, '#2a2d3a'), part(1.52, 0.28, 0.06, 0.06, 26, '#2a2d3a'), part(0.82, 0.5, 0.06, 0.06, 40, '#2a2d3a'),
+    part(0.05, 0.22, 1.6, 0.06, 50, '#c9ccd4', z=26, decals=[('f', 0.1, 1.6, 30, 72, '#fafafa'), ('f', 0.3, 1.0, 62, 63, '#3d7dd8'), ('f', 0.3, 0.8, 52, 53, '#e5484d')]),
+    part(0.15, 0.1, 1.4, 0.14, 3, '#9aa3ad', z=26),
+])
+wall_item('wall_board', 31, 42, '#c9ccd4', [('f', 0.06, 2.34, 34, 70, '#fafafa'), ('f', 0.3, 1.1, 60, 61, '#3d7dd8'), ('f', 0.3, 0.9, 50, 51, '#e5484d'), ('f', 0.3, 0.7, 42, 43, '#30a46c')])
+wall_item('wall_screen', 27, 55, '#1b1e24', [('f', 0.06, 2.74, 30, 78, '#151b26')])
 
 # Drawn as sprites, not boxes: lamps, plants, rugs and the round things. Each draws one rotation of a footprint `fw` x `fd` tiles.
 def leaf(dr, bx, by, tx, ty, col, width=3):
@@ -484,7 +523,27 @@ def rug_grass(dr, P, fw, fd, rot):
         dr.line([(x, y), (x, y - 2)], fill=hexc(rnd.choice(['#3c9a49', '#7fd88a', '#8fe39a'])))
 
 
+def tree(dr, P, fw, fd, rot, crown=1.0):
+    x, y = P(fw / 2, fd / 2)
+    dr.rectangle([x - 2, y - 14, x + 2, y], fill=hexc('#6b4a2c'))
+    for dx, dy, r, c in [(0, -24, 12, '#2e7d3b'), (-7, -18, 8, '#3c9a49'), (7, -17, 8, '#2e7d3b'), (0, -33, 7, '#4fb35a')]:
+        r = round(r * crown)
+        dr.ellipse([x + dx * crown - r, y + dy * crown - r, x + dx * crown + r, y + dy * crown + r], fill=hexc(c))
+
+
+def tree_round(dr, P, fw, fd, rot):
+    tree(dr, P, fw, fd, rot, crown=1.2)
+
+
+def fountain(dr, P, fw, fd, rot):
+    ci, cj = fw / 2, fd / 2
+    box(dr, ci - 0.8, cj - 0.8, 1.6, 1.6, 8, '#c9ccd4', P=P)
+    box(dr, ci - 0.62, cj - 0.62, 1.24, 1.24, 2, '#5fb4e0', z=8, P=P)
+    box(dr, ci - 0.2, cj - 0.2, 0.4, 0.4, 14, '#c9ccd4', z=8, P=P)
+
+
 DRAWN = {
+    'tree': tree, 'tree_round': tree_round, 'fountain': fountain,
     'beanbag': beanbag, 'meeting_table': meeting_table, 'cactus': cactus, 'palm': palm, 'duck': duck, 'trophy': trophy, 'clock': clock, 'dartboard': dartboard,
     'rug_round': rug_round, 'rug_rect': rug_rect, 'rug_runner': rug_runner, 'rug_grass': rug_grass,
 }
