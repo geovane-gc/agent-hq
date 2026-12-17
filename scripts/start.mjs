@@ -28,5 +28,5 @@ if (!existsSync('apps/web/dist/index.html') || uiChanged()) {
   if (res.status !== 0) process.exit(res.status ?? 1);
 }
 
-const window = spawn(electronBinary(), ['apps/desktop', ...process.argv.slice(2)], { stdio: 'inherit' });
+const window = spawn(await electronBinary(), ['apps/desktop', ...process.argv.slice(2)], { stdio: 'inherit' });
 window.on('exit', (code) => process.exit(code ?? 0));

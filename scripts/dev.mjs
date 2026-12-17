@@ -17,16 +17,26 @@ let core = null;
 let vite = null;
 let win = null;
 
+/** Stops the window, Vite and the core, waits for them to go (the core frees its port on the way out), then exits. */
 const stop = (code = 0) => {
   if (stopping) return;
   stopping = true;
-  for (const p of [win, vite, core]) killTree(p);
-  process.exit(code);
+  const running = [win, vite, core].filter((p) => p && p.exitCode === null && p.signalCode === null);
+  let left = running.length;
+  const oneGone = () => { if (--left <= 0) process.exit(code); };
+  for (const p of running) {
+    p.once('exit', oneGone);
+    killTree(p);
+  }
+  setTimeout(() => process.exit(code), 8000).unref();
+  if (left === 0) process.exit(code);
 };
-process.on('SIGINT', () => stop());
-process.on('SIGTERM', () => stop());
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop());
+// A crash of this script must not leave the core holding its port.
+process.on('uncaughtException', (err) => { console.error(err); stop(1); });
 
 let out = '';
+let coreOpened = false;
 function startCore() {
   out = '';
   const child = spawn(process.execPath, ['packages/core/src/index.ts', '--dev'], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -35,10 +45,16 @@ function startCore() {
     process.stdout.write(d);
     out += d;
     const url = out.match(/open: (http\S+)/)?.[1];
-    if (url && !win && !web) openWindow(url);
+    if (url) coreOpened = true;
+    if (url && !windowUrl && !web) openWindow(url);
   });
-  child.on('exit', (code) => {
+  child.on('exit', (code, signal) => {
     if (child !== core || stopping) return;
+    if (!coreOpened) {
+      console.error(`\n✖ [dev] the core exited (${code ?? signal}) before it was ready. If the error above says the port is in use, another Agent HQ is still running: stop it, or free the port (on Linux and macOS: lsof -i :4317).`);
+      stop(1);
+      return;
+    }
     console.log(`\n[dev] core exited (${code}); waiting for changes…`);
   });
 }
@@ -48,10 +64,16 @@ let windowUrl = null;
 const restarting = new WeakSet();
 function openWindow(url) {
   windowUrl = url;
-  const child = spawn(electronBinary(), ['apps/desktop'], { stdio: 'inherit', env: { ...process.env, AGENT_HQ_URL: url } });
-  win = child;
-  // Closing the window ends the dev session (unless we're restarting it).
-  child.on('exit', () => { if (child === win && !restarting.has(child)) stop(0); });
+  electronBinary().then((binary) => {
+    if (stopping) return;
+    const child = spawn(binary, ['apps/desktop'], { stdio: 'inherit', env: { ...process.env, AGENT_HQ_URL: url } });
+    win = child;
+    // Closing the window ends the dev session (unless we're restarting it).
+    child.on('exit', () => { if (child === win && !restarting.has(child)) stop(0); });
+  }, (err) => {
+    console.error(`\n✖ ${err.message}`);
+    stop(1);
+  });
 }
 
 // The page reloads by itself, the window's main process (apps/desktop) doesn't:
@@ -96,4 +118,4 @@ for (const dir of ['packages/core/src', 'packages/protocol/src']) {
 
 startCore();
 vite = spawn('npm run dev -w @agent-hq/web', { stdio: 'inherit', shell: true });
-vite.on('exit', (code) => { if (code) stop(code); });
+vite.on('exit', (code) => stop(code ?? 1));
