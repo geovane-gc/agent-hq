@@ -6,14 +6,14 @@ import {
 } from '@agent-hq/protocol/catalog';
 import { usd } from '../format.ts';
 import { deleteItem, editor, recolorItem, redo, setDesks, setTheme, undo, useEditor } from '../office3d/decor/editor.ts';
-import { floorLook, swatchUrl, wallLook } from '../office3d/decor/textures.ts';
-import { ThumbnailBaker, useThumbnails } from '../office3d/decor/Thumbnails.tsx';
+import { PIXEL_URL, usePixelAtlas } from '../pixel/atlas.ts';
+import { ART, FLOOR_LOOK } from '../pixel/look.ts';
 import { COLORS } from './forms.tsx';
 import '../decor.css';
 
 // Decorate mode's HUD: a toolbar on top (undo/redo, grid, done) and a
 // drawer at the bottom with the catalog, the room style and desk upgrades.
-// The 3D side (ghost, picking, shortcuts) is office3d/decor/DecorEditor.tsx.
+// The pixel side (ghost, picking, shortcuts) is pixel/PixelScene.tsx; the 3D side is office3d/decor/DecorEditor.tsx.
 
 const WALL_COLORS = ['#e9e4da', '#ffffff', '#f4f4f2', '#dfe7ef', '#e8dcd0', '#d5e3d5', '#f2d7d9', '#c9a27a', '#b4644a', '#7d8794', '#3a3f4b', '#2a2440'];
 const ITEM_COLORS = ['#e5484d', '#f76b15', '#ffcf33', '#30a46c', '#12a594', '#3d63dd', '#8e4ec6', '#d6409f', '#5b6b8c', '#8a6a4a', '#e8e2d6', '#2b2f36'];
@@ -32,8 +32,17 @@ function Price({ world, price }: { world: Snapshot; price: number }) {
 
 // ---------------------------------------------------------------- items
 
+/** An item's picture: its sprite from the Pixel atlas, scaled to the card (the category's icon until the sprites load, or when it has none). */
+function Thumb({ entry }: { entry: CatalogItem }) {
+  const { atlas } = usePixelAtlas();
+  const kind = ART[entry.id];
+  if (!atlas || !kind) return <span className="decor-thumb-wait" aria-hidden>{DECOR_CATEGORIES.find((c) => c.id === entry.category)?.icon}</span>;
+  const [x, y, w, h] = atlas.furniture[kind].rot[0];
+  const scale = Math.min(2, 88 / w, 72 / h);
+  return <span className="decor-sprite" aria-hidden style={{ width: w, height: h, backgroundImage: `url(${PIXEL_URL}furniture.png)`, backgroundPosition: `-${x}px -${y}px`, transform: `scale(${scale})` }} />;
+}
+
 function ItemCard({ world, entry, active }: { world: Snapshot; entry: CatalogItem; active: boolean }) {
-  const thumb = useThumbnails()(entry.id);
   return (
     <button
       type="button"
@@ -41,7 +50,7 @@ function ItemCard({ world, entry, active }: { world: Snapshot; entry: CatalogIte
       title={`${entry.name}: ${entry.blurb}`}
       onClick={() => editor.set({ tool: active ? { kind: 'idle' } : { kind: 'place', itemId: entry.id, rotation: 0, color: null }, selectedId: null })}
     >
-      <span className="decor-thumb">{thumb ? <img src={thumb} alt="" draggable={false} /> : <span className="decor-thumb-wait" aria-hidden>{DECOR_CATEGORIES.find((c) => c.id === entry.category)?.icon}</span>}</span>
+      <span className="decor-thumb"><Thumb entry={entry} /></span>
       <span className="decor-card-name">{entry.name}</span>
       <Price world={world} price={entry.price} />
     </button>
@@ -122,11 +131,16 @@ function ItemsTab({ world }: { world: Snapshot }) {
 
 // ---------------------------------------------------------------- room
 
+/** What each wall finish looks like on its swatch, over the wall colour. */
+const WALL_PATTERN: Record<string, string | undefined> = {
+  brick: 'repeating-linear-gradient(0deg, rgb(0 0 0 / 0.22) 0 2px, transparent 2px 9px), repeating-linear-gradient(90deg, rgb(0 0 0 / 0.14) 0 2px, transparent 2px 18px)',
+  wood: 'repeating-linear-gradient(90deg, rgb(0 0 0 / 0.2) 0 2px, transparent 2px 8px)',
+  concrete: 'radial-gradient(rgb(0 0 0 / 0.12) 1px, transparent 1px)',
+};
+
 function RoomTab({ floor }: { floor: Floor }) {
   const t = floor.theme;
   const apply = (patch: Partial<FloorTheme>, label?: string) => setTheme(floor, patch, label);
-  const floorSwatches = useMemo(() => Object.fromEntries(FLOOR_MATERIALS.map((m) => [m.id, swatchUrl(floorLook(m.id).texture)])), []);
-  const wallSwatches = useMemo(() => Object.fromEntries(WALL_FINISHES.map((w) => [w.id, swatchUrl(wallLook(w.id).texture)])), []);
   return (
     <div className="decor-room">
       <section>
@@ -139,7 +153,7 @@ function RoomTab({ floor }: { floor: Floor }) {
                 <span className="decor-preset-colors" aria-hidden>
                   <span style={{ background: p.theme.wallColor }} />
                   <span style={{ background: p.theme.accentColor }} />
-                  <span style={{ backgroundImage: floorSwatches[p.theme.floor] ? `url(${floorSwatches[p.theme.floor]})` : undefined, backgroundColor: floorLook(p.theme.floor).color }} />
+                  <span style={{ background: FLOOR_LOOK[p.theme.floor].color }} />
                 </span>
                 <strong>{p.name}</strong>
                 <small>{p.blurb}</small>
@@ -153,7 +167,7 @@ function RoomTab({ floor }: { floor: Floor }) {
         <div className="decor-materials">
           {FLOOR_MATERIALS.map((m) => (
             <button key={m.id} type="button" className={`decor-material ${t.floor === m.id ? 'active' : ''}`} onClick={() => apply({ floor: m.id }, 'Floor material')} title={m.name}>
-              <span style={{ backgroundImage: floorSwatches[m.id] ? `url(${floorSwatches[m.id]})` : undefined, backgroundColor: floorLook(m.id).color } as CSSProperties} />
+              <span style={{ background: FLOOR_LOOK[m.id].alt ? `repeating-conic-gradient(${FLOOR_LOOK[m.id].color} 0 25%, ${FLOOR_LOOK[m.id].alt} 0 50%) 0 0 / 16px 16px` : FLOOR_LOOK[m.id].color } as CSSProperties} />
               <small>{m.name}</small>
             </button>
           ))}
@@ -164,7 +178,7 @@ function RoomTab({ floor }: { floor: Floor }) {
         <div className="decor-materials">
           {WALL_FINISHES.map((w) => (
             <button key={w.id} type="button" className={`decor-material ${t.wall === w.id ? 'active' : ''}`} onClick={() => apply({ wall: w.id }, 'Wall finish')} title={w.name}>
-              <span className={w.id === 'glass' ? 'glass' : ''} style={{ backgroundImage: wallSwatches[w.id] ? `url(${wallSwatches[w.id]})` : undefined, backgroundColor: w.id === 'glass' ? undefined : t.wallColor, backgroundBlendMode: 'multiply' }} />
+              <span className={w.id === 'glass' ? 'glass' : ''} style={{ backgroundImage: WALL_PATTERN[w.id], backgroundColor: w.id === 'glass' ? undefined : t.wallColor }} />
               <small>{w.name}</small>
             </button>
           ))}
@@ -280,7 +294,6 @@ export function DecoratePanel({ world, floor }: { world: Snapshot; floor: Floor 
         {ed.tab === 'room' && <RoomTab floor={floor} />}
         {ed.tab === 'desk' && <DeskTab world={world} floor={floor} staff={staff} />}
       </section>
-      <ThumbnailBaker />
     </>
   );
 }

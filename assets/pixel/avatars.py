@@ -1,6 +1,10 @@
-"""The 3/4-view staff sprites: one 40x72 frame per pose, one sheet per look, stacked into one atlas.
+"""The 3/4-view avatars: one 40x72 frame per pose, one sheet per hair style, stacked into one atlas.
 
 Row 0: type1 type2 wave1 wave2 idle err1 err2 smoke. Row 1: walk toward the camera. Row 2: walk away.
+
+The sheets are templates: hair, skin, shirt and trousers are drawn in marker colours (and their shades), which the game swaps
+for a player's or an agent's own colours when it loads (apps/web/src/pixel/avatar.ts). The metadata lists every marker colour
+in the sheets and the shade of its role it stands for.
 """
 
 from PIL import Image, ImageDraw
@@ -10,16 +14,10 @@ from common import hexc, outline, shade
 FRAME_W, FRAME_H = 40, 72
 ROW0 = ['type1', 'type2', 'wave1', 'wave2', 'idle', 'err1', 'err2', 'smoke']
 
-LOOKS = {
-    'ada': dict(hair='#e2733a', skin='#f2c9a0', shirt='#4fb35a', pants='#3d4a9e', style='long'),
-    'linus': dict(hair='#f2d16b', skin='#f5d3b3', shirt='#5fb4e0', pants='#2d2f45', style='spiky'),
-    'grace': dict(hair='#3b2a20', skin='#b87a52', shirt='#a98ae8', pants='#4a3c2a', style='bun', glasses=True),
-    'ken': dict(hair='#2a2224', skin='#e8b48f', shirt='#e86a6a', pants='#3d4a9e', style='short'),
-    'margaret': dict(hair='#8a5ad8', skin='#f2c9a0', shirt='#f2c94c', pants='#5a4632', style='curly'),
-    'reviewer': dict(hair='#d64545', skin='#f2c9a0', shirt='#3a3d4a', pants='#2d2f45', style='cap'),
-    'planner': dict(hair='#c9ccd4', skin='#c68a5e', shirt='#2a9d8f', pants='#3a3d4a', style='short', glasses=True),
-    'tester': dict(hair='#2a2224', skin='#8d5a3b', shirt='#f28c38', pants='#2d2f45', style='curly'),
-}
+STYLES = ['short', 'long', 'bun', 'bald']
+# Marker colours of the roles. Every shade the sprites use (see `frame`) stays distinct, between roles too (build checks).
+ROLES = {'hair': '#aa14aa', 'skin': '#1496b4', 'shirt': '#1eaa28', 'pants': '#b4780a'}
+TEMPLATE = dict(hair=ROLES['hair'], skin=ROLES['skin'], shirt=ROLES['shirt'], pants=ROLES['pants'])
 
 
 def frame(c, view, pose):
@@ -28,6 +26,7 @@ def frame(c, view, pose):
     a = ImageDraw.Draw(im)
     H, S, T, P = hexc(c['hair']), hexc(c['skin']), hexc(c['shirt']), hexc(c['pants'])
     SH = hexc('#2a2224')
+    bald = c['style'] == 'bald'
     Td, Sd = shade(T, 0.8), shade(S, 0.88)
     if pose == 'walk1':
         legs = [(12, 51, 17, 65, -2), (21, 51, 25, 63, 1)]
@@ -105,10 +104,6 @@ def frame(c, view, pose):
         a.rectangle([9, 21, 10, 22], fill=S)
         a.rectangle([13, 25, 16, 25], fill=shade(S, 0.68))
         a.point([(11, 23), (19, 23)], fill=hexc('#f29a8a'))
-        if c.get('glasses'):
-            a.rectangle([12, 17, 15, 21], outline=SH)
-            a.rectangle([18, 17, 21, 21], outline=SH)
-            a.line([(15, 19), (18, 19)], fill=SH)
         if st == 'short':
             a.rounded_rectangle([9, 5, 30, 13], radius=4, fill=H)
             a.rectangle([24, 10, 30, 21], fill=H)
@@ -122,46 +117,25 @@ def frame(c, view, pose):
             a.ellipse([20, 0, 30, 9], fill=H)
             a.rounded_rectangle([9, 5, 30, 13], radius=5, fill=H)
             a.rectangle([25, 10, 30, 22], fill=H)
-        elif st == 'spiky':
-            a.rounded_rectangle([9, 6, 30, 13], radius=3, fill=H)
-            a.rectangle([25, 10, 30, 19], fill=H)
-            for k in range(5):
-                a.polygon([(9 + k * 4, 8), (14 + k * 4, 8), (13 + k * 4, 0)], fill=H)
-        elif st == 'curly':
-            for cx, cy in [(12, 9), (18, 5), (25, 6), (29, 11), (29, 18), (27, 24), (9, 13), (22, 3)]:
-                a.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=H)
-        elif st == 'cap':
-            a.rounded_rectangle([9, 4, 30, 12], radius=4, fill=H)
-            a.rectangle([3, 10, 14, 12], fill=shade(H, 0.8))
-            a.rectangle([25, 10, 30, 18], fill=hexc('#3b2a20'))
     else:
         a.rectangle([10, 10, 14, 28], fill=Sd)
         a.rectangle([24, 18, 26, 22], fill=shade(S, 0.8))
         if st == 'long':
             a.rounded_rectangle([8, 4, 31, 30], radius=6, fill=H)
             a.rectangle([10, 20, 29, 40], fill=H)
-        elif st == 'curly':
-            for cx, cy in [(12, 9), (18, 5), (25, 6), (29, 12), (12, 18), (20, 14), (28, 20), (14, 25), (22, 24)]:
-                a.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=H)
         elif st == 'bun':
             a.rounded_rectangle([9, 5, 30, 26], radius=6, fill=H)
             a.ellipse([12, 0, 22, 9], fill=H)
-        elif st == 'spiky':
-            a.rounded_rectangle([9, 6, 30, 24], radius=4, fill=H)
-            for k in range(5):
-                a.polygon([(9 + k * 4, 8), (14 + k * 4, 8), (10 + k * 4, 0)], fill=H)
-        elif st == 'cap':
-            a.rounded_rectangle([9, 4, 30, 12], radius=4, fill=H)
-            a.rectangle([10, 12, 30, 24], fill=hexc('#3b2a20'))
-            a.rectangle([27, 9, 34, 11], fill=shade(H, 0.8))
-        else:
+        elif st == 'short':
             a.rounded_rectangle([9, 5, 30, 24], radius=5, fill=H)
         a.rectangle([25, 17, 27, 23], fill=S)
-    a.point([(13, 7), (14, 7)], fill=shade(H, 1.4))
+    if not bald:
+        a.point([(13, 7), (14, 7)], fill=shade(H, 1.4))
     return outline(im)
 
 
-def sheet(look):
+def sheet(style):
+    look = dict(TEMPLATE, style=style)
     s = Image.new('RGBA', (FRAME_W * 8, FRAME_H * 3), (0, 0, 0, 0))
     for k, pose in enumerate(ROW0):
         s.alpha_composite(frame(look, 'front', pose), (k * FRAME_W, 0))
@@ -171,10 +145,29 @@ def sheet(look):
     return s
 
 
+def palette(atlas):
+    """Every opaque colour of the atlas that is a shade of a role's marker: {role: [[r, g, b, factor], ...]}."""
+    shades = [round(f / 100, 2) for f in range(60, 150)]
+    seen = {px[:3] for px in atlas.getdata() if px[3] == 255}
+    found = {}
+    for role, hexcol in ROLES.items():
+        base = hexc(hexcol)
+        for f in shades:
+            rgb = shade(base, f)[:3]
+            if rgb in seen:
+                found.setdefault(rgb, []).append((role, f))
+    # A colour that two roles or two shades could be would be swapped wrongly.
+    clash = {rgb: who for rgb, who in found.items() if len(who) > 1}
+    assert not clash, f'ambiguous marker shades: {clash}'
+    out = {role: [] for role in ROLES}
+    for rgb, [(role, f)] in sorted(found.items()):
+        out[role].append([*rgb, f])
+    return out
+
+
 def build():
-    """Every look's sheet stacked top to bottom. Returns (atlas image, metadata)."""
-    names = list(LOOKS)
-    atlas = Image.new('RGBA', (FRAME_W * 8, FRAME_H * 3 * len(names)), (0, 0, 0, 0))
-    for n, name in enumerate(names):
-        atlas.alpha_composite(sheet(LOOKS[name]), (0, n * FRAME_H * 3))
-    return atlas, {'frame': [FRAME_W, FRAME_H], 'sheetHeight': FRAME_H * 3, 'names': names}
+    """Every style's sheet stacked top to bottom. Returns (atlas image, metadata)."""
+    atlas = Image.new('RGBA', (FRAME_W * 8, FRAME_H * 3 * len(STYLES)), (0, 0, 0, 0))
+    for n, style in enumerate(STYLES):
+        atlas.alpha_composite(sheet(style), (0, n * FRAME_H * 3))
+    return atlas, {'frame': [FRAME_W, FRAME_H], 'sheetHeight': FRAME_H * 3, 'styles': STYLES, 'palette': palette(atlas)}

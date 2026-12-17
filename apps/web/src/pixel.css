@@ -4,7 +4,7 @@
 .scene.decorating .pixel-scroll { padding-bottom: min(46vh, 380px); scroll-padding-bottom: min(46vh, 380px); }
 .pixel-note { margin: auto; color: #b9b9c6; }
 .pixel-stage { position: relative; flex: none; margin: auto; }
-.pixel-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; }
+.pixel-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; background: #0b0b12; }
 .px-shell, .px-slot { position: absolute; left: 0; top: 0; }
 .px-shell { image-rendering: pixelated; }
 .px-slot { width: 0; height: 0; }
@@ -23,10 +23,14 @@
 .px-furniture.ghost, .px-box.ghost { opacity: 0.7; pointer-events: none; }
 .px-furniture.ghost.bad, .px-box.ghost.bad { filter: sepia(1) saturate(6) hue-rotate(-50deg); }
 
-/* staff: 40x72 frames, one look per 216 px of the sheet (the vertical position is set per agent) */
-.px-sheet { position: absolute; inset: 0; background-image: var(--px-agents); background-repeat: no-repeat; image-rendering: pixelated; }
+/* people: 40x72 frames; each look is its own sheet (the image is set per person, the row for those who walk) */
+.px-sheet { position: absolute; inset: 0; background-repeat: no-repeat; image-rendering: pixelated; }
 .px-agent.dim { opacity: 0.55; }
 .px-idle { background-position-x: -160px; }
+.px-stand { background-position-x: -80px; }
+.px-smoke { background-position-x: -280px; }
+.px-walking { animation: px-walk 0.4s steps(2) infinite; }
+@keyframes px-walk { from { background-position-x: 0; } to { background-position-x: -80px; } }
 .px-type { animation: px-type 0.5s steps(2) infinite; }
 .px-wave { animation: px-wave 0.7s steps(2) infinite; }
 .px-err { animation: px-err 1s steps(2) infinite; }
@@ -65,4 +69,62 @@
 .pixel-zoom {
   position: absolute; right: 16px; top: 72px; z-index: 2;
   padding: 6px 10px; border-radius: 6px; background: rgb(28 28 34 / 0.92); color: #fff; border: 1px solid #000; box-shadow: inset 0 0 0 1px #3c3c46; font-size: 12px;
+}
+
+/* the people walking the floor: you, and the other players */
+.px-person { position: absolute; pointer-events: none; }
+.px-person.glide { transition: left 0.16s linear, top 0.16s linear; }
+.px-name {
+  position: absolute; left: 50%; top: -6px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; white-space: nowrap;
+  padding: 1px 4px; background: rgb(0 0 0 / 0.78); color: #fff; border: 1px solid #000; border-radius: 3px; font: 8px Verdana, Tahoma, sans-serif;
+}
+.px-name i { width: 5px; height: 5px; border-radius: 50%; }
+.px-name.speaking { border-color: #8fe39a; box-shadow: 0 0 0 1px #8fe39a; }
+.px-mic { width: 5px; height: 5px; border-radius: 50%; background: #ff5d5d; }
+.px-target { position: absolute; pointer-events: none; z-index: 4; }
+.px-target polygon { fill: rgb(255 210 63 / 0.18); stroke: #ffd23f; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.walkable .pixel-world { cursor: pointer; }
+.px-sign {
+  position: absolute; z-index: 4500; translate: -50% -100%; padding: 2px 6px; white-space: nowrap;
+  background: rgb(28 28 34 / 0.92); color: #fff; border: 1px solid #000; border-radius: 4px; box-shadow: inset 0 0 0 1px #3c3c46; font: 700 9px Verdana, Tahoma, sans-serif;
+}
+button.px-sign:hover { background: #2f6f8f; }
+.px-sign small { font-weight: 400; opacity: 0.8; }
+.px-sign.at-top { left: 50%; top: -4px; }
+.px-sign.screen, .px-sign.build { font-size: 11px; }
+.px-sign .mail-badge { margin-left: 4px; padding: 0 3px; border-radius: 6px; background: #d9534f; }
+.px-sign .rec-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #ff5d5d; animation: px-blink 1s steps(2) infinite; }
+@keyframes px-blink { 50% { opacity: 0.2; } }
+.px-sign.building { pointer-events: none; border-bottom-width: 3px; }
+.px-sign.storey { background: #ffe9a8; color: #111; }
+
+/* the rooms: carpets, glass, the door, the boards and what is shown on them */
+.px-glass, .px-door, .px-railing, .px-ground, .px-campus-b { position: absolute; left: 0; top: 0; pointer-events: none; }
+.px-door { z-index: 3; }
+.px-glass { z-index: 4800; }
+.px-railing { z-index: 4200; }
+.px-campus-b .px-storey { pointer-events: auto; cursor: pointer; }
+.px-campus-b .px-storey:focus-visible { outline: none; }
+.px-campus-b .px-storey:focus-visible polygon:first-child { stroke: #ffd23f; stroke-width: 3; }
+.px-sticky { box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); pointer-events: none; }
+.px-picture, .px-video { pointer-events: none; image-rendering: auto; object-fit: contain; background: #111; }
+.px-picture { background: #fff; }
+.px-light { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; z-index: 4900; }
+
+/* the balcony */
+.px-skyline { position: absolute; left: 0; top: 0; object-fit: cover; image-rendering: pixelated; pointer-events: none; }
+.px-puff {
+  position: absolute; left: 24px; top: 18px; width: 5px; height: 5px; border-radius: 50%; background: rgb(217 221 227 / 0.8); pointer-events: none;
+  animation: px-puff 2.2s ease-out infinite;
+}
+@keyframes px-puff { from { transform: translate(0, 0) scale(0.6); opacity: 0.8; } to { transform: translate(3px, -26px) scale(1.6); opacity: 0; } }
+.px-crew-tag {
+  position: absolute; left: 50%; top: -8px; translate: -50% 0; display: flex; gap: 3px; align-items: center; white-space: nowrap;
+  padding: 1px 5px; background: rgb(28 28 34 / 0.92); color: #fff; border: 1px solid #000; border-radius: 4px; font: 8px Verdana, Tahoma, sans-serif;
+}
+.px-crew-tag.busy { opacity: 0.85; }
+.px-crew-tag small { opacity: 0.7; }
+.px-back {
+  position: fixed; left: 16px; top: 72px; z-index: 3; padding: 6px 10px; border-radius: 6px; background: rgb(28 28 34 / 0.92); color: #fff;
+  border: 1px solid #000; box-shadow: inset 0 0 0 1px #3c3c46; font-size: 12px; cursor: pointer;
 }

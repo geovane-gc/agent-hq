@@ -46,6 +46,7 @@
 .decor-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .decor-thumb { display: grid; place-items: center; width: 96px; height: 80px; border-radius: 8px; background: linear-gradient(180deg, var(--surface-2), var(--surface-3)); overflow: hidden; }
 .decor-thumb img { width: 96px; height: 96px; object-fit: contain; margin-top: -4px; }
+.decor-sprite { flex: none; background-repeat: no-repeat; image-rendering: pixelated; transform-origin: 50% 50%; }
 .decor-thumb-wait { font-size: 28px; opacity: 0.5; animation: pulse 1.4s ease-in-out infinite; }
 .decor-card-name { font-size: 12px; font-weight: 600; line-height: 1.2; }
 .decor-price { font-size: 11px; color: var(--text-2); font-weight: 600; }
