@@ -10,7 +10,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
   how you run Agent HQ (desktop app, browser or runner).
 - **Suggest a feature**: open an issue with the *Feature request* template, or start a thread in
   [Discussions](https://github.com/geovane-gc/agent-hq/discussions) if the idea is still loose.
-- **Send a pull request**: fixes, features, docs and 3D models are all welcome. For anything larger than a small fix,
+- **Send a pull request**: fixes, features, docs and pixel art are all welcome. For anything larger than a small fix,
   open an issue first so we can agree on the approach before you spend time on it.
 - **Security issues**: please don't open a public issue. Follow [SECURITY.md](SECURITY.md) instead.
 
@@ -39,9 +39,9 @@ Your local data (database, worktrees, agent notes, owner token) lives in `~/.age
 |---|---|
 | `packages/protocol` | Shared types: the client/server protocol and the runner protocol |
 | `packages/core` | Host server, orchestrator, runners, Claude Code adapters, hooks, HQ MCP tools, terminal, SQLite |
-| `apps/web` | The game: React + Three.js (React Three Fiber) office, campus and HUD |
+| `apps/web` | The game: the React HUD, with the office and campus drawn as isometric pixel-art sprites |
 | `apps/desktop` | The Electron app: starts the host server and shows the office |
-| `assets/blender` | The Blender script that generates every 3D model |
+| `assets/pixel` | The Python scripts (Pillow) that draw every sprite of the office and campus |
 | `docs` | Architecture notes and screenshots |
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the pieces fit together. Read it before changing the
@@ -51,9 +51,9 @@ protocol, the orchestrator or the agent session lifecycle.
 
 - **Keep pull requests focused.** One fix or feature per PR is much easier to review.
 - **Protocol changes** go in `packages/protocol` and must keep the host, the web client and remote runners in sync.
-- **3D models** are generated, not hand-edited. Change `assets/blender/build_assets.py`, regenerate with
-  `npm run models` (Blender 4.2+ on your PATH) and commit the updated `apps/web/public/models/*.glb` together with the
-  script change.
+- **Pixel art** is generated, not hand-edited. Change `assets/pixel/*.py`, regenerate with `npm run pixel` (Python 3
+  with Pillow) and commit the updated `apps/web/public/pixel/*` (the PNGs and `atlas.json`) together with the script
+  change.
 - **Cross-platform**: Agent HQ runs on Windows, macOS and Linux. Be careful with paths, shells and spawning processes,
   and mention in your PR which OS you tested on.
 - **Security-sensitive areas** (tokens, permissions, folder trust, anything that lets agents run commands) deserve an
@@ -106,11 +106,10 @@ On Windows (PowerShell) set the same variables with `$env:NAME = "…"`. Agent H
   `npm start` (the desktop window) reads `AGENT_HQ_PORT` and `AGENT_HQ_DATA_DIR`.
 - **Never** point a test at the real `~/.agent-hq` or run it without `CLAUDE_CONFIG_DIR`: account tests log in and out
   for real when `claude` is the real CLI. The fake itself never reads or writes `~/.claude`.
-- **Headless Chrome**: the 3D office needs WebGL, which headless Chrome provides through SwiftShader. Drive it with
-  Puppeteer (`puppeteer-core` plus your installed Chrome) or Playwright, with a throwaway profile and these flags:
-  `--headless=new --user-data-dir="$HQ_TMP/chrome" --use-angle=swiftshader --enable-unsafe-swiftshader
-  --window-size=1440,900`, then open `http://localhost:4417/?token=$(cat "$HQ_TMP/data/owner-token")`. Chrome's
-  one-shot `--screenshot` mode tends to hang on the live scene; take screenshots from the script instead.
+- **Headless Chrome**: the office is DOM sprites and a canvas, so it needs no WebGL. Drive it with Puppeteer
+  (`puppeteer-core` plus your installed Chrome) or Playwright, with a throwaway profile and these flags:
+  `--headless=new --user-data-dir="$HQ_TMP/chrome" --window-size=1440,900`, then open
+  `http://localhost:4417/?token=$(cat "$HQ_TMP/data/owner-token")`.
 - `npm run smoke` does all of this on its own: temp dirs, a free port, the fake CLI, then checks over HTTP and
   WebSocket (office, hiring, a turn with hooks, a permission prompt, an interrupt, a login and logout, the headless
   mode) and shuts everything down. `SMOKE_DIR=<dir>` keeps its logs and data.
@@ -118,7 +117,7 @@ On Windows (PowerShell) set the same variables with `$env:NAME = "…"`. Agent H
 ## Commit messages
 
 Write short, imperative commit subjects that say what the change does, for example
-`Add task filters to the board` or `Fix camera flight when leaving a monitor`.
+`Add task filters to the board` or `Fix click-to-walk through the lounge sofa`.
 
 ## License
 

@@ -10,7 +10,7 @@ Closes #
 - [ ] New feature
 - [ ] Refactor / cleanup
 - [ ] Documentation
-- [ ] 3D models / assets
+- [ ] Pixel art / assets
 
 ## How was it tested?
 
@@ -28,5 +28,5 @@ Tested on: <!-- Windows / macOS / Linux -->
 - [ ] `npm run build` passes
 - [ ] I tried the change in the running app (`npm run dev` or `npm run dev:web`)
 - [ ] Docs (README, `docs/`) are updated if behavior changed
-- [ ] If I changed `assets/blender/build_assets.py`, I regenerated and committed the models
+- [ ] If I changed `assets/pixel/*.py`, I regenerated (`npm run pixel`) and committed the sprites
 - [ ] If this touches tokens, permissions, folder trust or command execution, I explained the security impact above

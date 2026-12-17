@@ -21,7 +21,7 @@ whiteboard and walk up to anyone's desk to see exactly what they're doing. By de
 [Claude Code](https://claude.com/claude-code) session running in its own git worktree, and clicking their computer opens
 their monitor so you can type straight into their terminal.
 
-![The office: agents at work, three of them raising a hand for approval](docs/screenshots/office-overview.jpg)
+![The office: agents at work, two of them raising a hand for approval](docs/screenshots/office-overview.jpg)
 
 > **Status:** functional but incomplete: early, but fully playable. See [Development status](#development-status).
 
