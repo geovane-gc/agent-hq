@@ -1,7 +1,7 @@
 // Floor plan math. Desks come in pods of two facing each other; pods are laid
 // out in a grid that grows with the office's agent capacity. Fixed furniture
-// positions and collision boxes live here too, so the room, the cameras and
-// the players all agree on where things are.
+// positions and collision boxes live here too, so the room and the players all
+// agree on where things are.
 
 import type { FloorTheme } from '@agent-hq/protocol';
 
@@ -91,7 +91,7 @@ export interface Fixtures {
   bossLamp: Vec3;
   /** Where players stand when they aren't walking around. */
   lobby: (index: number) => Vec3;
-  /** First-person spawn point: just outside the boss room door. */
+  /** Where a player first appears: just outside the boss room door. */
   spawn: Vec3;
 }
 
@@ -132,45 +132,12 @@ export interface BalconyFront {
   door: { minX: number; maxX: number };
 }
 
-export interface Balcony extends Rect, BalconyFront {
-  /** Hot desks where summoned repo agents work, facing the office (Workstation slots). */
-  desks: Slot[];
-  /** Where idle repo agents stand smoking, looking out over the railing. */
-  spots: Array<{ position: Vec3; rotation: number }>;
-  /** Benches looking out over the railing, each with an ashtray at its right end. */
-  benches: Vec3[];
-  plants: Array<{ position: Vec3; tall: boolean }>;
-  /**
-   * Where repo agents walk between the railing and the hot desks: the aisle
-   * running from the door to the railing (x), and the aisle behind each row
-   * of desks (z, by row).
-   */
-  aisles: { x: number; z: number[] };
-}
-
 /** Solid wall kept at the ends of the glass (by the meeting room's partition, by the right wall). */
 const GLASS_INSET = 0.5;
 const DOOR_WIDTH = 1.6;
 /** Door center from the left end of the glass: close to the spawn point, clear of the corner plant and the lounge. */
 const DOOR_OFFSET = 2.3;
 const DECK_INSET = 0.5;
-/** Free strip along the glass, in front of the door and the desks. */
-const WALKWAY = 1.2;
-const HOT_DESK_SPACING = 1.7;
-const HOT_DESK_ROW = 2.6;
-/** A hot desk's extent in z, from its position (rotation 0: screen towards the office, chair towards the railing). */
-const DESK_FRONT = 0.92;
-const DESK_BACK = 0.43;
-/** From the last row of desks to the smokers along the railing. */
-const SMOKE_AISLE = 1.3;
-const SMOKER_SPACING = 1.05;
-const SMOKER_LINE = 0.75;
-/** Extra room between the smokers on either side of the door aisle. */
-const AISLE_GAP = 1;
-const RAILING_GAP = 0.55;
-/** A bench and the ashtray at its right end. */
-const BENCH_LENGTH = 2;
-const BENCH_GAP = 0.8;
 
 /** Where the balcony goes on a floor: deck, glass and door. */
 export function balconyFront(plan: FloorPlan): BalconyFront {
@@ -183,144 +150,6 @@ export function balconyFront(plan: FloorPlan): BalconyFront {
     glass: { minX: glassMin, maxX: glassMax },
     door: { minX: doorX - DOOR_WIDTH / 2, maxX: doorX + DOOR_WIDTH / 2 },
   };
-}
-
-/**
- * The balcony outside the front wall, home of the repo agents. A walkway runs
- * along the glass, and an aisle from the sliding door straight to the
- * railing; hot desks (one per crew member) line up on both sides of it,
- * nearest the door first, in more rows when a row is full; the crew smokes
- * at the railing on both sides of the aisle, in more lines when it's long,
- * with benches on the free stretches. It's as wide as most of the front wall and
- * at least about half as deep as the floor. Every floor has one; until its
- * projects define agents it only has empty benches.
- */
-export function balconyLayout(plan: FloorPlan, crew: number): Balcony {
-  const front = balconyFront(plan);
-  const { minX, maxX, door } = front;
-  const z0 = plan.maxZ;
-  const doorX = (door.minX + door.maxX) / 2;
-  const minDepth = Math.min(7, Math.max(5, (plan.maxZ - plan.minZ) * 0.45));
-
-  // Hot desk columns on both sides of the door aisle, nearest first.
-  const columns: number[] = [];
-  for (let x = door.maxX + 0.35 + 0.75; x + 0.75 <= maxX - 0.3; x += HOT_DESK_SPACING) columns.push(x);
-  for (let x = door.minX - 0.35 - 0.75; x - 0.75 >= minX + 0.3; x -= HOT_DESK_SPACING) columns.push(x);
-  columns.sort((a, b) => Math.abs(a - doorX) - Math.abs(b - doorX));
-  const perRow = Math.max(1, columns.length);
-  // The server hands out desk indexes below the crew size, so `crew` desks always suffice.
-  const rows = crew ? Math.ceil(crew / perRow) : 0;
-  const deskZ = (row: number) => z0 + WALKWAY + DESK_FRONT + row * HOT_DESK_ROW;
-  const desks: Slot[] = Array.from({ length: crew }, (_, i) => ({
-    index: i,
-    position: [columns[i % perRow] ?? doorX + 1.5, 0, deskZ(Math.floor(i / perRow))],
-    rotation: 0,
-  }));
-
-  // Smokers along the railing, on both sides of the door aisle (which stays open to the railing), more lines
-  // inwards when needed.
-  const lineMin = minX + 1; // clear of the corner plant
-  const lineMax = maxX - 0.6;
-  // The spots nearest the aisle on each side, and how many fit from there to each end.
-  const nearLeft = doorX - (SMOKER_SPACING + AISLE_GAP) / 2;
-  const nearRight = doorX + (SMOKER_SPACING + AISLE_GAP) / 2;
-  const fitLeft = Math.max(0, Math.floor((nearLeft - lineMin) / SMOKER_SPACING) + 1);
-  const fitRight = Math.max(0, Math.floor((lineMax - nearRight) / SMOKER_SPACING) + 1);
-  const perLine = Math.max(1, fitLeft + fitRight);
-  const lines = Math.ceil(crew / perLine);
-  const content = crew ? WALKWAY + DESK_FRONT + (rows - 1) * HOT_DESK_ROW + DESK_BACK + SMOKE_AISLE + RAILING_GAP + (lines - 1) * SMOKER_LINE : 0;
-  const maxZ = z0 + Math.max(minDepth, content);
-  // Facing the view, turned a little towards each other.
-  const turn = (i: number) => Math.PI + (i % 2 ? 0.35 : -0.35);
-  const spots: Balcony['spots'] = [];
-  for (let line = 0; line < lines; line++) {
-    const count = Math.min(perLine, crew - line * perLine);
-    // Half on each side of the aisle, more on the side with room when the other one is full.
-    const left = Math.min(fitLeft, Math.max(count - fitRight, Math.ceil(count / 2)));
-    for (let k = 0; k < count; k++) {
-      const i = line * perLine + k;
-      const x = k < left ? nearLeft - (left - 1 - k) * SMOKER_SPACING : nearRight + (k - left) * SMOKER_SPACING;
-      spots.push({ position: [x, 0, maxZ - RAILING_GAP - line * SMOKER_LINE - (k % 2) * 0.12], rotation: turn(i) });
-    }
-  }
-
-  // Benches: spread along the railing while there's no crew; on the free ends of it otherwise.
-  const benchZ = maxZ - 0.75;
-  const benches: Vec3[] = [];
-  if (!crew) {
-    const count = Math.max(1, Math.min(4, Math.round((maxX - minX) / 5)));
-    for (let i = 0; i < count; i++) benches.push([minX + ((maxX - minX) * (i + 0.5)) / count - 0.3, 0, benchZ]);
-  } else {
-    const xs = spots.filter((s) => s.position[2] > maxZ - RAILING_GAP - 0.2).map((s) => s.position[0]);
-    // Up to two on each free end of the railing, grouped in the middle of it.
-    for (const [from, to] of [[minX + 0.75, Math.min(...xs) - 0.6], [Math.max(...xs) + 0.6, maxX - 0.75]]) {
-      const count = Math.min(2, Math.floor((to - from + BENCH_GAP) / (BENCH_LENGTH + BENCH_GAP)));
-      const start = (from + to) / 2 - (count * BENCH_LENGTH + (count - 1) * BENCH_GAP) / 2;
-      for (let i = 0; i < count; i++) benches.push([start + 0.78 + i * (BENCH_LENGTH + BENCH_GAP), 0, benchZ]);
-    }
-  }
-
-  return {
-    ...front,
-    minZ: z0,
-    maxZ,
-    desks,
-    spots,
-    benches,
-    plants: [
-      { position: [minX + 0.4, 0, maxZ - 0.4], tall: false },
-      { position: [maxX - 0.35, 0, z0 + 0.35], tall: true },
-      { position: [minX + 0.35, 0, z0 + 0.35], tall: true },
-    ],
-    aisles: { x: doorX, z: Array.from({ length: rows }, (_, r) => deskZ(r) + DESK_BACK + 0.62) },
-  };
-}
-
-/** Where a repo agent sits at a hot desk (the Workstation's chair). */
-const hotDeskChair = (desk: Slot): Vec3 => [desk.position[0], 0, desk.position[2] + 0.08];
-
-/**
- * A repo agent's walk from its smoking spot to its hot desk, along the
- * aisles (reverse it for the way back): into the aisle behind the last row of
- * desks, through the door aisle to the desk's row if it's further in, then
- * along that row to the chair.
- */
-export function balconyRoute(layout: Balcony, from: Vec3, desk: Slot): Vec3[] {
-  const rows = layout.aisles.z;
-  const row = Math.max(0, Math.min(rows.length - 1, rows.findIndex((z) => z > desk.position[2])));
-  const last = rows[rows.length - 1] ?? from[2];
-  const chair = hotDeskChair(desk);
-  const route: Vec3[] = [from, [from[0], 0, last]];
-  if (rows[row] !== undefined && rows[row] !== last) route.push([layout.aisles.x, 0, last], [layout.aisles.x, 0, rows[row]]);
-  route.push([chair[0], 0, rows[row] ?? last], chair);
-  return route.filter((p, i) => i === 0 || Math.hypot(p[0] - route[i - 1][0], p[2] - route[i - 1][2]) > 0.01);
-}
-
-/**
- * What stops the first-person player on the balcony side: the front wall with
- * its door, the railing (and everything beyond it), the balcony's furniture
- * and the crew members standing at their smoking spots (`smoking`: spot indexes).
- */
-export function balconyColliders(plan: FloorPlan, balcony: Balcony, smoking: number[] = []): Rect[] {
-  const { door } = balcony;
-  const out: Rect[] = [
-    // front wall, with the door gap
-    { minX: plan.minX, maxX: door.minX, minZ: plan.maxZ - 0.08, maxZ: plan.maxZ + 0.08 },
-    { minX: door.maxX, maxX: plan.maxX, minZ: plan.maxZ - 0.08, maxZ: plan.maxZ + 0.08 },
-    // railing: the far side, and the drop on both ends of the deck
-    { minX: plan.minX - 1, maxX: plan.maxX + 1, minZ: balcony.maxZ - 0.04, maxZ: balcony.maxZ + 1 },
-    { minX: plan.minX - 1, maxX: balcony.minX + 0.04, minZ: plan.maxZ, maxZ: balcony.maxZ + 1 },
-    { minX: balcony.maxX - 0.04, maxX: plan.maxX + 1, minZ: plan.maxZ, maxZ: balcony.maxZ + 1 },
-  ];
-  // hot desks (desk, chair and whoever sits there)
-  for (const d of balcony.desks) out.push({ minX: d.position[0] - 0.75, maxX: d.position[0] + 0.75, minZ: d.position[2] - DESK_FRONT, maxZ: d.position[2] + DESK_BACK + 0.1 });
-  for (const b of balcony.benches) out.push(box(b[0], b[2], 0.78, 0.3), box(b[0] + 1.05, b[2] + 0.05, 0.15, 0.15));
-  for (const p of balcony.plants) out.push(box(p.position[0], p.position[2], 0.3, 0.3));
-  for (const i of smoking) {
-    const spot = balcony.spots[i]?.position;
-    if (spot) out.push(box(spot[0], spot[2], 0.22, 0.22));
-  }
-  return out;
 }
 
 /** Something mounted on a wall: center, rotation around Y (facing direction) and size. */
@@ -341,7 +170,7 @@ export interface MeetingRoom extends Rect {
   screen: WallMount;
   /**
    * A free stretch of the partition, facing the screen (-X), where the
-   * meeting room's whiteboard hangs (OfficeScene mounts a wall WhiteboardStand here).
+   * meeting room's whiteboard hangs (the wall whiteboard hangs here).
    */
   whiteboardAnchor: WallMount;
   /** The room is shallower than the floor, so it has its own front partition at maxZ. */
@@ -392,7 +221,7 @@ export function inMeetingRoom(room: Rect, position: Vec3): boolean {
 
 const box = (cx: number, cz: number, hx: number, hz: number): Rect => ({ minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz });
 
-/** Solid furniture and partitions the first-person player can't walk through. */
+/** Solid furniture and partitions players can't walk through. */
 export function colliders(plan: FloorPlan, theme: FloorTheme): Rect[] {
   const f = fixtures(plan);
   const b = plan.boss;
@@ -427,6 +256,31 @@ export function colliders(plan: FloorPlan, theme: FloorTheme): Rect[] {
   out.push(m.table);
   for (const s of m.seats) out.push(box(s.position[0], s.position[2], 0.24, 0.24));
   return out;
+}
+
+/** Floor footprint of a stand (axis-aligned), for collisions. */
+export function whiteboardCollider(position: Vec3, rotation = 0, width = 1.6, variant: 'easel' | 'wall' = 'easel'): Rect {
+  const hw = width / 2 + 0.05;
+  const hd = variant === 'easel' ? 0.33 : 0.1;
+  const c = Math.abs(Math.cos(rotation));
+  const s = Math.abs(Math.sin(rotation));
+  const ex = hw * c + hd * s;
+  const ez = hw * s + hd * c;
+  return { minX: position[0] - ex, maxX: position[0] + ex, minZ: position[2] - ez, maxZ: position[2] + ez };
+}
+
+/**
+ * Where a floor's easel stands: by the task board on the back wall, or, on a
+ * floor too narrow for it there (one desk pod), in the open space right of the
+ * desks, between the pod, the lounge and the side plant, turned towards the
+ * overview camera. Not below the boss room: that is the meeting room
+ * (layout.ts → meetingRoom), whose own whiteboard hangs on its partition.
+ */
+export function easelPlacement(plan: FloorPlan): { position: Vec3; rotation: number } {
+  const f = fixtures(plan);
+  const x = f.whiteboard[0] + 2.7;
+  if (x + 1.0 < f.elevator[0] - 0.95) return { position: [x, 0, plan.minZ + 1.0], rotation: -0.25 };
+  return { position: [plan.maxX - 1.7, 0, (plan.minZ + plan.maxZ) / 2 + 1.0], rotation: 0.5 };
 }
 
 // ---------------------------------------------------------------- office customization

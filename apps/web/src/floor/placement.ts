@@ -1,7 +1,6 @@
 import type { DecorItem, FloorTheme } from '@agent-hq/protocol';
 import { catalogItem, type CatalogItem } from '@agent-hq/protocol/catalog';
-import { balconyFront, colliders, fixtures, meetingRoom, toWorld, WALL_HEIGHT, windowSpots, type FloorPlan, type Rect } from '../layout.ts';
-import { easelPlacement, whiteboardCollider } from '../WhiteboardStand.tsx';
+import { balconyFront, colliders, easelPlacement, fixtures, meetingRoom, toWorld, WALL_HEIGHT, whiteboardCollider, windowSpots, type FloorPlan, type Rect } from './layout.ts';
 
 // Where decorations may go: grid snapping, hanging things on walls, and
 // collisions with the walls, the fixed furniture, the desks and each other.
@@ -58,8 +57,7 @@ export const wallOf = (rotation: number): Wall => (rotation === 1 ? 'left' : 'ba
 
 /**
  * Turns a pointer position into a pose for an item: snapped to the grid,
- * and for wall items onto the back or left wall (the ones that stay up in
- * the overview), using where the pointer ray hits them.
+ * and for wall items onto the back or left wall (the ones that stay up), using where the pointer ray hits them.
  */
 export function poseFor(entry: CatalogItem, plan: FloorPlan, floorPoint: { x: number; z: number }, rotation: number, grid: boolean, wallHit: { wall: Wall; along: number } | null): Pose {
   const [w, d] = entry.footprint;
@@ -182,25 +180,4 @@ export function checkPlacement(entry: CatalogItem, pose: Pose, plan: FloorPlan, 
   const hit = others.find((o) => o.entry!.mount === 'floor' && overlaps(r, itemRect(o.entry!, o.item)));
   if (hit) return { ok: false, reason: `Overlaps the ${hit.entry!.name.toLowerCase()}` };
   return { ok: true, reason: null };
-}
-
-/** Floor decorations the first-person player can't walk through. */
-export function decorColliders(items: DecorItem[]): Rect[] {
-  const out: Rect[] = [];
-  for (const i of items) {
-    const entry = catalogItem(i.itemId);
-    if (entry?.mount === 'floor') out.push(itemRect(entry, i));
-  }
-  return out;
-}
-
-/** The desk slot under a floor point, if any (decorate mode: click a desk to restyle it). */
-export function deskAt(plan: FloorPlan, x: number, z: number): number | null {
-  let best: { index: number; d: number } | null = null;
-  for (const slot of plan.slots) {
-    const [cx, , cz] = toWorld(slot.position, slot.rotation, [0, 0, -0.3]);
-    const d = Math.hypot(cx - x, cz - z);
-    if (d < 0.75 && (!best || d < best.d)) best = { index: slot.index, d };
-  }
-  return best?.index ?? null;
 }

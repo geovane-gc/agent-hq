@@ -1,7 +1,8 @@
 // The office customization catalog: every decoration, desk option and room
 // style, as data. Shared by the host (validation and prices) and the web app
-// (which maps each id to a 3D builder in office3d/decor/items.tsx). To add an
-// item: add an entry here and a builder there.
+// (which draws each id from a sprite built in
+// assets/pixel/furniture.py). To add an
+// item: add an entry here and a sprite there.
 //
 // Prices are USD, like the rest of the economy. Career offices pay them
 // through the ledger as investments (`furnishing` entries, refunded when an

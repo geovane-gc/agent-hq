@@ -14,7 +14,7 @@ function readJson(file) {
   }
 }
 
-/** Packages package-lock.json lists that node_modules lacks or has at another version, e.g. "three 0.185.0 → 0.186.1". */
+/** Packages package-lock.json lists that node_modules lacks or has at another version, e.g. "react 19.1.0 → 19.2.0". */
 export function staleDependencies() {
   const lock = readJson('package-lock.json');
   if (!lock?.packages) return [];

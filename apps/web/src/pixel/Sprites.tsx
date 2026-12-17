@@ -2,13 +2,13 @@ import { useEffect, useRef, type CSSProperties, type MouseEvent, type ReactNode 
 import type { Agent } from '@agent-hq/protocol';
 import type { CatalogItem } from '@agent-hq/protocol/catalog';
 import { STATUS_LABEL } from '../agentUtil.ts';
-import type { FloorPlan } from '../office3d/layout.ts';
+import type { FloorPlan } from '../floor/layout.ts';
 import type { LoadedAtlas } from './atlas.ts';
 import { avatarUrl, dressOf } from './avatar.ts';
 import { PX_PER_M, project, tileRect, toMeters, type PixelDesk, type PixelProp, type Quarter, type Size } from './layout.ts';
 import { STATUS_LOOK } from './look.ts';
 import { shade } from './tint.ts';
-import type { Pose } from '../office3d/decor/placement.ts';
+import type { Pose } from '../floor/placement.ts';
 import type { PixelKind } from './look.ts';
 
 // The sprites of the Pixel view as DOM elements: furniture, desks, the staff at them and decorations.

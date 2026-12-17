@@ -35,7 +35,7 @@ claude --hooks--> hq-hook.ts --http--> runner     (agent status, usage, rate lim
 
 The customization catalog (every decoration, desk option, room style and theme, with prices) is data in
 `packages/protocol/src/catalog.ts`, shared by the host (validation, prices) and the web app (one sprite per item in
-`apps/web/src/pixel/look.ts`'s `ART` table, and one 3D builder per item in `apps/web/src/office3d/decor/items.ts`). The color and appearance palettes live there too.
+`apps/web/src/pixel/look.ts`'s `ART` table). The color and appearance palettes live there too.
 
 What each agent provider can do (approvals, tools, HQ MCP tools, terminal, resume, the permission modes it honors) is
 the `PROVIDERS` table in `packages/protocol/src/providers.ts`. The host enforces it when a session starts and the web
@@ -80,56 +80,37 @@ app shows it, so both read the same table.
 
 | Path | Role |
 |---|---|
-| `office3d/OfficeScene.tsx` | One floor: lights, room, workstations, players, and the camera director (controls, zoom into a monitor and back) |
-| `office3d/Room.tsx` | Themed floor and walls (cut away in the overview), ceiling with lights (first person), windows, the front glass with the balcony's sliding door, boss room, whiteboard, elevator, lounge, plants |
-| `office3d/Balcony.tsx` | The balcony: deck, railing, benches, hot desks and the repo agents smoking or walking along the aisles to a desk and back |
-| `office3d/layout.ts` | Floor plan, fixture positions and collision boxes shared by the room, cameras and players |
-| `office3d/Workstation.tsx` | Desk, monitor (live screen), keyboard and chair with the seated agent; status picks the animation clip |
-| `office3d/models.tsx` | Loads the Blender glTF models; per-instance recoloring; the animated `Character` (hair styles, suit) |
-| `office3d/Controls.tsx` | Overview orbit camera (+WASD); first-person walking with raw pointer lock, smoothing and sliding collisions; camera flights |
-| `office3d/Players.tsx` | Other players: walking avatars, the boss at their desk, everyone else by the elevator |
-| `office3d/CampusScene.tsx` | Buildings as towers with one storey per floor; lit windows show activity |
-| `office3d/Label.tsx` | In-world HTML labels through a stable portal |
-| `office3d/MeetingRoom.tsx` | The meeting room: partitions with a door, table and chairs, the wall screen (shared screen as a video texture) and the whiteboard anchor |
+| `floor/layout.ts` | Floor plan in metres (the unit presence, voice and decorations are stored in): fixture positions, the meeting room, the balcony's front, collision boxes and where the easel stands. `pixel/layout.ts` turns it into tiles |
 | `voice/engine.ts` | Voice and screen sharing in the browser: WebRTC mesh, mic and screen capture, Web Audio graph (gain by distance, panner, speaking detection), push-to-talk, local preferences |
-| `voice/spatial.ts` | Who hears whom: avatar positions in metres (as `pixel/People.tsx` and `Players.tsx` draw them), meeting membership, channels, proximity gain |
+| `voice/spatial.ts` | Who hears whom: avatar positions in metres (as `pixel/People.tsx` draws them), meeting membership, channels, proximity gain |
 | `components/Voice.tsx` | Voice dock (mic, nearby/everyone, people and devices), meeting card, full-size shared screen |
-| `office3d/decor/*` | Decorate mode: item builders (`items.ts`; parts merged per material and drawn with instancing), placement and collisions, the in-scene editor, desk sets, room styles (floor, walls, windows, lighting presets) and building exteriors |
+| `floor/placement.ts`, `floor/editor.ts` | Decorate mode's rules and state: grid snapping, wall mounting, keep-clear spots and collisions (`placement.ts`), and the editor store with undo/redo, the selected tool and the commands it sends (`editor.ts`) |
 | `components/Decorate.tsx` | Decorate mode's HUD: catalog with the items' sprites as thumbnails, room style and themes (swatches from `pixel/look.ts`), desk upgrades, undo/redo |
 | `components/AgentTerminal.tsx` | An agent's real Claude Code terminal (xterm.js) shown on the zoomed monitor |
 | `components/Whiteboards.tsx`, `WhiteboardEditor.tsx` | The Whiteboards list and the full-screen editor; the editor (Excalidraw) is a lazy chunk loaded on first open |
-| `office3d/WhiteboardStand.tsx` | A drawing whiteboard in the world (easel or wall), showing its board's live thumbnail; placeable anywhere, bound to a board id or a spot |
 | `components/MailClient.tsx` | The mail client on every office computer (boss computer, an agent's monitor, the menu): folders, conversations, compose with recipient autocomplete, agent reports |
 | `components/Portrait.tsx` | Character "photos": the head and shoulders of the pixel character (`pixel/avatar.ts` `headshot`), cached per look as data URLs, initials while the sprites load |
-| `pixel/PixelScene.tsx` | The Pixel view (the default): the current floor as isometric sprites. Sprites are DOM elements in painter's order, so they take clicks, focus and CSS animation; only the room shell is a canvas. It wires the room's pieces to their actions (task board, boss computer, elevator, whiteboards, meeting screen, balcony door), click-to-walk, decorate mode, speech bubbles and the hand-off beams (an SVG layer over the room) |
+| `pixel/PixelScene.tsx` | The office view: the current floor as isometric sprites. Sprites are DOM elements in painter's order, so they take clicks, focus and CSS animation; only the room shell is a canvas. It wires the room's pieces to their actions (task board, boss computer, elevator, whiteboards, meeting screen, balcony door), click-to-walk, decorate mode, speech bubbles and the hand-off beams (an SVG layer over the room) |
 | `pixel/layout.ts` | Pure function from the world to tiles (desks, decorations, the boss and meeting rooms, the room's pieces, partitions, walkable tiles), and the isometric maths between tiles and screen pixels. `toMeters`/`toTile` convert to the metres that presence, voice and decorations are stored in. `TILE_M` (0.8 m per tile) must equal the one in `assets/pixel/common.py` |
-| `pixel/People.tsx`, `pixel/useWalk.ts`, `pixel/walk.ts` | You and the other players: your avatar walks to the tile you click (A* over the free tiles, `walk.ts`, pure) at the first-person pace and sends `presence` in metres every 150 ms; others are drawn where their presence is, walking while it changes. `avatar.ts` paints a character's look onto the hand-drawn template (cached per look) |
+| `pixel/People.tsx`, `pixel/useWalk.ts`, `pixel/walk.ts` | You and the other players: your avatar walks to the tile you click (A* over the free tiles, `walk.ts`, pure) at a walking pace (3.2 m/s) and sends `presence` in metres every 150 ms; others are drawn where their presence is, walking while it changes. `avatar.ts` paints a character's look onto the hand-drawn template (cached per look) |
 | `pixel/Rooms.tsx`, `pixel/Meeting.tsx`, `pixel/face.ts` | The boss and meeting rooms' carpets and partitions, the sliding doors, the sign buttons, sticky notes of the task board and the whiteboards' thumbnails; the meeting room's wall screen (the shared screen as a `<video>`, and the sign that joins the meeting or shares your screen). `face.ts` skews a flat box onto a wall |
 | `pixel/Balcony.tsx`, `pixel/balcony.ts` | The balcony: the deck (laid against the front wall so voices carry between the two), hot desks, the repo agents smoking or walking to a desk and back, summon on click. `balcony.ts` is the pure layout |
 | `pixel/Campus.tsx` | The campus: one tower per building and one storey per floor (click one to go in), lit windows for who is working, the rooftop sign and the plot to build on |
 | `pixel/Shell.tsx`, `pixel/Sprites.tsx`, `pixel/Frame.tsx`, `pixel/tint.ts` | The room shell canvas (floor, walls and windows in the floor's style), the furniture, desk, staff and decoration sprites, the scrolling and zoomable frame around every pixel scene, and colour helpers |
 | `pixel/atlas.ts`, `pixel/look.ts` | The types of `public/pixel/atlas.json`, and the tables that map statuses, catalog items, floor materials and lighting to sprites and tints |
-| `pixel.css`, `pixelUi.css` | The scene's sprites and animations, and the pixel-style chrome. `App.tsx` sets `.pixel-ui` on the app root while the Pixel view is on (office or campus); `pixelUi.css` re-skins the HUD and panels through the shared CSS tokens under that class |
+| `pixel.css`, `pixelUi.css` | The scene's sprites and animations, and the pixel-style chrome. `App.tsx` sets `.pixel-ui` on the app root; `pixelUi.css` re-skins the HUD and panels through the shared CSS tokens under that class |
 | `components/Orchestration.tsx`, `Workflows.tsx`, `Agents.tsx` | The Orchestration panel (Menu → Orchestration): the channel, the Workflows tab and editor, and the Agents tab (providers, the floor's backup, drafting an agent, the endpoint) |
-| `orchestrationView.ts` | Pure functions over the world, shared by both views: `beamsOf` (hand-offs in flight), `speechOf`, `providerNow` and `providerTag`, and `gatesFor` (approvals waiting for you). The smoke test calls them without a browser |
+| `orchestrationView.ts` | Pure functions over the world, shared by the scene and the HUD: `beamsOf` (hand-offs in flight), `speechOf`, `providerNow` and `providerTag`, and `gatesFor` (approvals waiting for you). The smoke test calls them without a browser |
 | `speech.ts` | `useSpeech`: bubbles for agents' channel messages that arrive while the office is on screen, at most three, each removed when its animation ends |
-| `office3d/Beams.tsx` | Hand-off beams in the 3D views: a dotted arc between desks with a parcel moving along it |
 | `components/*` | Other HUD panels: board, forms, history and settings, team and invites, usage, boss terminal |
-
-3D models (characters, furniture, trees) are generated by `assets/blender/build_assets.py` and committed as
-`apps/web/public/models/*.glb` (about 1 MB in total), so players never need Blender. Regenerate them with `npm run models`
-(Blender 4.2+ on PATH). The character is rigged with six clips: Stand, Walk, SitIdle, SitType, SitWave and SitError, and
-has optional `Outfit_Suit*` pieces (the boss wears them). Materials named Skin, Hair, Shirt, Upholstery and Accent are
-recolored per instance, and the monitor's Screen material is replaced with the live screen.
 
 The Pixel view's sprites are drawn by `assets/pixel/build_assets.py` (Python 3 with Pillow; `npm run pixel`) and
 committed as `apps/web/public/pixel/{avatars,furniture,room,skyline}.png` plus `atlas.json`, which locates every sprite. The
 output is deterministic. Every catalog item has sprites in four quarter turns, sized to the footprint placement checks.
 Tiles are 2:1 isometric, 64×32 px and `TILE_M` metres wide. One hand-drawn character template per hair style is
 painted in marker colours; the browser swaps them for a player's or agent's own skin, hair, shirt and hair style, so
-the look is the same as in the mail and the board. The view mode (`pixel` by default, or `iso` and `first`) is kept in
-the `hq-camera` local storage key; people who had a 3D camera saved are moved to Pixel once (`hq-pixel-default`) and may
-switch back.
+the look is the same as in the mail and the board. The office has one view: a browser that still has the retired
+`hq-camera` local storage key from the old camera modes simply opens in it, as the key is no longer read.
 
 ## Agent sessions
 
@@ -273,14 +254,14 @@ the office database and survive a host restart.
 
 ### In the office views
 
-Both views read the same pure functions in `apps/web/src/orchestrationView.ts`, recomputed from snapshot events (no
+The scene and the HUD read the same pure functions in `apps/web/src/orchestrationView.ts`, recomputed from snapshot events (no
 polling):
 
 - **Beams**: `beamsOf` lists a hand-off while the receiver works on it: a channel `handoff` whose delivery is `working`,
-  or a running workflow step whose task is `in_progress` (from the agent step before it). Pixel draws a dotted SVG line
-  with a parcel; 3D draws a dotted arc between desks (`office3d/Beams.tsx`).
+  or a running workflow step whose task is `in_progress` (from the agent step before it). A dotted SVG line
+  with a parcel moving along it is drawn between the desks.
 - **Speech**: `speechOf` and `useSpeech` turn agents' channel messages that arrive while the office is on screen into
-  bubbles (Pixel) or labels (3D), cut to 46 characters, at most three at once.
+  bubbles, cut to 46 characters, at most three at once.
 - **Provider tag**: `providerTag` shows the provider an agent works on now beside its name, flagged BACKUP while
   `backupUntil` is ahead. The flag clears on the next render after that time, with no timer.
 - **Approvals**: `gatesFor` lists the waiting approval steps of runs that are for you. The HUD shows a toast with
@@ -327,8 +308,8 @@ polling):
   Work queued for the agent on the old account goes back to the open board. Repo agents can be taken over too: a run
   outside any task (e.g. read-only in the repo) restarts on the new machine from a summary of that run, and its report
   goes to the new owner (`repo.invokedBy`).
-- **Presence**: players walking (by click in Pixel, first person in 3D) broadcast their position in metres on the floor
-  plan and render as walking avatars in both views; players in the overview, on the campus or at a monitor are shown
+- **Presence**: players walking (by click) broadcast their position in metres on the floor
+  plan and render as walking avatars; players on the campus or at a monitor are shown
   parked (the boss at the executive desk, others by the elevator). A player on the balcony walks on a deck laid against
   the floor's front wall, so their position is on the same plan.
 
@@ -366,13 +347,13 @@ use the commands.
   one connection per pair and uploads your audio once per listener: fine up to about 8 people in voice; beyond that
   an SFU would be needed.
 - **Who hears whom** (`voice/spatial.ts`, computed identically by everyone from the presence stream): a player in a
-  floor's meeting room (standing inside it in walk mode, or after *Join meeting*) is in that room's channel;
+  floor's meeting room (standing inside it, or after *Join meeting*) is in that room's channel;
   otherwise in their chosen mode. Proximity: same floor and closer than `proximityRadius` (default 8 m), full volume
   up to 1.5 m then fading quadratically to 0 at the radius; parked players count at their parked spot. Global and
   meeting channels play at full volume. Senders only send their mic to players who can hear them (with 1 m of slack
   so listeners fade out instead of being cut off), so a far-away client never receives your voice.
 - **Playback**: remote audio → `AnalyserNode` (speaking indicator) and `GainNode` (distance × your per-player
-  volume, 0 when muted) → HRTF `PannerNode` at the speaker's avatar (proximity in walk mode) → the output device
+  volume, 0 when muted) → HRTF `PannerNode` at the speaker's avatar (proximity) → the output device
   (`AudioContext.setSinkId`). Chrome only feeds remote WebRTC audio into Web Audio while a (muted) media element
   plays it, so each peer also has one.
 - **Mic**: off by default and never turned on by Agent HQ; modes *off*, *on* and *push-to-talk* (`V`, ignored in
@@ -380,30 +361,23 @@ use the commands.
 - **Screen sharing**: `screen_share_start {floorId, peerId}` claims the floor's meeting-room screen (one sharer at a
   time; refused otherwise), `screen_share_stop` ends it (the sharer, or the boss for anyone's). The sharer's tab
   sends the capture only to players in that meeting, and stops sharing when it leaves the room, the capture ends or
-  the share disappears. Receivers show it on the wall (a `THREE.VideoTexture` in 3D, a `<video>` skewed onto the wall in Pixel) and full size.
+  the share disappears. Receivers show it on the wall (a `<video>` skewed onto the wall) and full size.
 - **ICE**: `Settings.voice` holds the STUN URLs (default `stun:stun.l.google.com:19302`), an optional TURN URL and
   username, and whether a TURN credential is stored. The credential lives in the office database only and reaches
   players through `get_ice_servers`, which only players can call. Players behind symmetric NATs need TURN.
-- **Meeting room layout** (`layout.ts → meetingRoom`): the strip below the boss room against the left wall (6 m wide,
+- **Meeting room layout** (`floor/layout.ts → meetingRoom`): the strip below the boss room against the left wall (6 m wide,
   up to 7 m deep, with its own front partition when the floor is deeper). Its back is the boss room's glass, the
   right side a partition with a door next to the spawn point. The wall screen hangs on the outer wall facing +X; the
   long table runs from the screen towards the partition, where `whiteboardAnchor` keeps a 1.2 to 2.4 m stretch of
-  wall clear, facing the screen. `MeetingRoom` takes a `whiteboard` node and mounts it at that anchor (a group named
-  `whiteboard-anchor`): `OfficeScene` passes a wall `<WhiteboardStand>` sized to the anchor, at spot
-  `meeting:<floorId>`, with a thin collider for its frame and tray. Like the partitions, it is hidden in the overview
-  (find the board in Menu → Whiteboards there).
+  wall clear, facing the screen, where the meeting room's whiteboard hangs (spot `meeting:<floorId>`).
   The partitions and the outer wall behind the screen take the floor's wall finish (solid even with the glass finish),
   and the left wall has no windows there. Decorate mode may furnish the room's corners but keeps its door, the space
-  in front of the screen and of the whiteboard, and the screen's stretch of wall clear (`decor/placement.ts`).
-- **Balcony layout** (`layout.ts → balconyFront`, `balconyLayout`): the deck runs along the front wall, 0.5 m in from
-  each end (in front of the meeting room too), at least 45% as deep as the floor (5 to 7 m) and deeper when the crew
-  needs more rows. The front wall is glass only right of the meeting room's partition, with a 1.6 m sliding door
-  near its left end (it slides open when the first-person camera comes near). Outside: a walkway along the glass, an
-  aisle from the door to the railing, hot desks on both sides of it (nearest first, more rows when a row is full),
-  the crew smoking along the railing on both sides of the aisle, which stays open (more lines when it's long), and
-  benches on the free ends. Repo agents walk along the aisles (`balconyRoute`). In walk mode the player's bounds
-  reach the railing and `balconyColliders` adds the front wall (with the door gap), the railing, the balcony's
-  furniture and the idle smokers; decorate mode keeps the inside of the door clear.
+  in front of the screen and of the whiteboard, and the screen's stretch of wall clear (`floor/placement.ts`).
+- **Balcony layout** (`pixel/balcony.ts`, `floor/layout.ts → balconyFront`): the deck runs along the front wall, in
+  front of the meeting room too, with a sliding door in the glass part of the wall, near its left end. Outside: hot
+  desks along the facade (nearest the door first, more rows when a row is full), the crew smoking along the railing
+  (more lines when it's long) and benches while there is no crew. Repo agents walk to a desk and back. Decorate mode
+  keeps the inside of the door clear.
 - **Electron**: `setupMedia` in `apps/desktop/main.cjs` grants microphone-only `media` and `speaker-selection` to the
   office's own origin (asking macOS for microphone access when needed), and answers `getDisplayMedia` with the system
   picker where there is one (macOS 15+), otherwise a small menu of screens and windows with thumbnails.
@@ -421,7 +395,6 @@ use the commands.
   are not verified against the real tools. There is no Gemini provider.
 - The OpenAI-compatible provider only runs agents on the host's machine, and keeps its conversation in memory only.
 - Workflow runs have no stop button, and schedules missed while the host was off are skipped.
-- The Pixel view walks by clicking only: no WASD, and no camera flight into the monitor (the terminal opens at once).
-  The 3D views are still shipped next to it and share its floor plan (`office3d/layout.ts`), decorate rules and presence.
+- Players walk by clicking only: no WASD, and no camera flight into the monitor (the terminal opens at once).
 - An SSH port forward to the host looks local, so the browser folder dialog would open on the host's screen. Tunnels
   and proxies that add forwarding headers are refused.

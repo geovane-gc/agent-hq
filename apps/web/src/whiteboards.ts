@@ -3,8 +3,8 @@ import type { ID, ServerEvent, WhiteboardInfo } from '@agent-hq/protocol';
 import { client, run } from './api.ts';
 
 // Whiteboards on the client: the list of the office's boards (kept apart from
-// the world snapshot, see api.ts), their thumbnails for the 3D objects and
-// the list, and the window events that open the editor from anywhere.
+// the world snapshot, see api.ts), their thumbnails for the whiteboards in
+// the office and the list, and the window events that open the editor from anywhere.
 // The editor itself (Excalidraw) is lazy-loaded by components/Whiteboards.tsx.
 
 type Detail<T extends ServerEvent['type']> = Extract<ServerEvent, { type: T }>;
@@ -117,7 +117,7 @@ export function openWhiteboard(id: ID) {
 }
 
 /**
- * Opens the board hanging at a spot (a 3D whiteboard was clicked), creating
+ * Opens the board hanging at a spot (a whiteboard in the office was clicked), creating
  * it there first if the spot is empty.
  */
 export async function openWhiteboardAt(spot: string, name: string) {

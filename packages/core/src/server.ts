@@ -27,7 +27,6 @@ const MIME: Record<string, string> = {
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.webm': 'video/webm',
-  '.glb': 'model/gltf-binary',
   '.woff2': 'font/woff2',
 };
 

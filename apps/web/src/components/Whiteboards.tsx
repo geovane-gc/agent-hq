@@ -8,7 +8,7 @@ import '../whiteboards.css';
 
 // Whiteboards: the list (main menu → Whiteboards) and the full-screen editor
 // overlay, opened from the list or from a whiteboard in the office (see
-// office3d/WhiteboardStand.tsx). <WhiteboardLayer/> mounts both; open them
+// pixel/PixelScene.tsx). <WhiteboardLayer/> mounts both; open them
 // from anywhere with openWhiteboard / openWhiteboards (whiteboards.ts).
 
 declare global {

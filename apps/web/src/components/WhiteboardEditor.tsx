@@ -20,8 +20,8 @@ import { client } from '../api.ts';
 // - On reconnect, the board is reopened: the host's elements are reconciled
 //   in and whatever we drew offline is pushed.
 // - Cursors are throttled and shown as Excalidraw collaborators.
-// - Whoever changed the board renders its thumbnail (throttled) for the 3D
-//   whiteboard and the list.
+// - Whoever changed the board renders its thumbnail (throttled) for the whiteboard
+//   in the office and the list.
 
 const PUSH_INTERVAL_MS = 60;
 const CURSOR_INTERVAL_MS = 50;

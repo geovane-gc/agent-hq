@@ -23,13 +23,10 @@ import { notify } from './notify.ts';
 import { ScreenOverlay, VoiceDock } from './components/Voice.tsx';
 import { floorLabel } from './format.ts';
 import { gatesFor } from './orchestrationView.ts';
-import { CampusScene } from './office3d/CampusScene.tsx';
 import { PixelCampus } from './pixel/Campus.tsx';
-import type { CameraMode } from './office3d/Controls.tsx';
-import { OfficeScene } from './office3d/OfficeScene.tsx';
 import { PixelScene } from './pixel/PixelScene.tsx';
 import './pixelUi.css';
-import { editor, useEditor } from './office3d/decor/editor.ts';
+import { editor, useEditor } from './floor/editor.ts';
 
 type Overlay =
   | { kind: 'hire' }
@@ -48,20 +45,6 @@ type Overlay =
   | { kind: 'settings'; tab?: 'general' | 'integrations' | 'team' }
   | null;
 
-/** How the office is shown: the two 3D cameras, or pixel art. */
-type Mode = CameraMode | 'pixel';
-
-/** Pixel is the way in: whoever last chose a 3D camera before it became the default is brought over once, and may switch back. */
-function initialMode(): Mode {
-  const MIGRATED = 'hq-pixel-default';
-  if (remember<string>(MIGRATED, '') !== '1') {
-    store(MIGRATED, '1');
-    store('hq-camera', 'pixel');
-    return 'pixel';
-  }
-  return remember<Mode>('hq-camera', 'pixel');
-}
-
 function remember<T extends string>(key: string, fallback: T): T {
   try { return (localStorage.getItem(key) as T) || fallback; } catch { return fallback; }
 }
@@ -72,7 +55,6 @@ function store(key: string, value: string) {
 export function App() {
   const { connection, world, lobby } = useClient();
   const [view, setView] = useState<'campus' | 'office'>(() => remember('hq-view', 'office'));
-  const [mode, setMode] = useState<Mode>(initialMode);
   const [floorId, setFloorId] = useState<ID | null>(() => remember<string>('hq-floor', '') || null);
   /** Agent whose monitor the camera is flying into / showing. */
   const [focusAgentId, setFocusAgentId] = useState<ID | null>(null);
@@ -89,7 +71,6 @@ export function App() {
 
   useEffect(() => store('hq-view', view), [view]);
   useEffect(() => { if (editor.get().open) editor.close(); }, [view, floorId]);
-  useEffect(() => store('hq-camera', mode), [mode]);
   useEffect(() => { if (floorId) store('hq-floor', floorId); }, [floorId]);
   useEffect(() => {
     if (world && (!floorId || !world.floors.some((f) => f.id === floorId))) {
@@ -182,7 +163,7 @@ export function App() {
       { icon: '📁', label: 'Add a project', hint: projects.length ? projects.map((p) => p.name).join(', ') : 'A GitHub repository for this floor', onSelect: () => setOverlay({ kind: 'project' }) },
       {
         icon: '🛋️', label: 'Decorate', hint: 'Furniture, room style, lighting and desks',
-        onSelect: () => { closeTerminal(); setAgentId(null); setOverlay(null); setMode(mode === 'pixel' ? mode : 'iso'); editor.open(); },
+        onSelect: () => { closeTerminal(); setAgentId(null); setOverlay(null); editor.open(); },
       },
       { icon: '🎨', label: 'Floor settings', hint: 'Name, number of desks', onSelect: () => setOverlay({ kind: 'floor' }) },
     ] : []),
@@ -208,54 +189,28 @@ export function App() {
   ];
 
   return (
-    <div className={mode === 'pixel' ? 'app pixel-ui' : 'app'}>
+    <div className="app pixel-ui">
       {view === 'campus' ? (
-        mode === 'pixel' ? (
-          <PixelCampus
-            world={world}
-            onEnterFloor={(id) => { setFloorId(id); setView('office'); }}
-            onNewBuilding={owner ? () => setOverlay({ kind: 'building' }) : null}
-          />
-        ) : (
-          <CampusScene
-            world={world}
-            onEnterFloor={(id) => { setFloorId(id); setView('office'); }}
-            onNewBuilding={owner ? () => setOverlay({ kind: 'building' }) : null}
-          />
-        )
+        <PixelCampus
+          world={world}
+          onEnterFloor={(id) => { setFloorId(id); setView('office'); }}
+          onNewBuilding={owner ? () => setOverlay({ kind: 'building' }) : null}
+        />
       ) : floor ? (
-        mode === 'pixel' ? (
-          <PixelScene
-            world={world}
-            floor={floor}
-            focusAgentId={focusAgentId}
-            onFocused={() => setTerminalAgentId(focusAgentId)}
-            onOpenAgent={openAgent}
-            onRecruit={() => setOverlay({ kind: 'hire' })}
-            onBoard={() => setOverlay({ kind: 'board' })}
-            onElevator={nextFloor}
-            onTerminal={() => setOverlay({ kind: 'computer' })}
-            onSummon={(agentId) => setOverlay({ kind: 'summon', agentId })}
-            onEmptyBalcony={() => setOverlay({ kind: 'balcony' })}
-            decorating={decorating}
-          />
-        ) : (
-          <OfficeScene
-            world={world}
-            floor={floor}
-            mode={mode}
-            focusAgentId={focusAgentId}
-            onFocused={() => setTerminalAgentId(focusAgentId)}
-            onOpenAgent={openAgent}
-            onRecruit={() => setOverlay({ kind: 'hire' })}
-            onBoard={() => setOverlay({ kind: 'board' })}
-            onElevator={nextFloor}
-            onTerminal={() => setOverlay({ kind: 'computer' })}
-            onSummon={(agentId) => setOverlay({ kind: 'summon', agentId })}
-            onEmptyBalcony={() => setOverlay({ kind: 'balcony' })}
-            decorating={decorating}
-          />
-        )
+        <PixelScene
+          world={world}
+          floor={floor}
+          focusAgentId={focusAgentId}
+          onFocused={() => setTerminalAgentId(focusAgentId)}
+          onOpenAgent={openAgent}
+          onRecruit={() => setOverlay({ kind: 'hire' })}
+          onBoard={() => setOverlay({ kind: 'board' })}
+          onElevator={nextFloor}
+          onTerminal={() => setOverlay({ kind: 'computer' })}
+          onSummon={(agentId) => setOverlay({ kind: 'summon', agentId })}
+          onEmptyBalcony={() => setOverlay({ kind: 'balcony' })}
+          decorating={decorating}
+        />
       ) : (
         <div className="splash"><p className="muted">No floors yet.</p></div>
       )}
@@ -290,9 +245,7 @@ export function App() {
       <div className="hud-corner" style={decorating ? { display: 'none' } : undefined}>
         <div className="seg icons" role="group" aria-label="View">
           <button className={view === 'campus' ? 'active' : ''} aria-pressed={view === 'campus'} onClick={() => { closeTerminal(); setView('campus'); }} title="Campus: every building">🏙️</button>
-          <button className={view === 'office' && mode === 'iso' ? 'active' : ''} aria-pressed={view === 'office' && mode === 'iso'} onClick={() => { closeTerminal(); setView('office'); setMode('iso'); }} title="Office overview: drag to rotate, wheel to zoom">🗺️</button>
-          <button className={view === 'office' && mode === 'first' ? 'active' : ''} aria-pressed={view === 'office' && mode === 'first'} onClick={() => { closeTerminal(); setView('office'); setMode('first'); }} title="Walk around in first person (WASD)">🚶</button>
-          <button className={view === 'office' && mode === 'pixel' ? 'active' : ''} aria-pressed={view === 'office' && mode === 'pixel'} onClick={() => { closeTerminal(); setView('office'); setMode('pixel'); }} title="Pixel art: the office as a pixel-art hotel">👾</button>
+          <button className={view === 'office' ? 'active' : ''} aria-pressed={view === 'office'} onClick={() => { closeTerminal(); setView('office'); }} title="Office: the floor, as a pixel-art hotel">👾</button>
         </div>
         <button className={`menu-btn ${menu ? 'open' : ''}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setPicker(false); setMenu(!menu); }} title="Menu (M)">
           <span aria-hidden>☰</span> Menu{unread > 0 && <span className="count-badge" title={`${unread} unread mail`}>{unread}</span>}

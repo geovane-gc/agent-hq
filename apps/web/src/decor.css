@@ -1,4 +1,4 @@
-/* Decorate mode (components/Decorate.tsx, office3d/decor/*). */
+/* Decorate mode (components/Decorate.tsx, floor/editor.ts). */
 
 .decor-bar, .decor-drawer {
   position: absolute; z-index: 8;
@@ -87,20 +87,3 @@
 .decor-desk header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; }
 .decor-desk .chip { cursor: pointer; }
 .decor-desk-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; justify-content: flex-end; }
-
-/* in-world toolbar over the selected item */
-.decor-toolbar {
-  pointer-events: auto;
-  display: inline-flex; align-items: center; gap: 4px;
-  background: rgb(255 255 255 / 0.96); color: #1c2026;
-  border: 2px solid #ffd84d; border-radius: 10px; padding: 3px 4px 3px 8px;
-  font-size: 12px; white-space: nowrap; box-shadow: 0 3px 10px rgb(0 0 0 / 0.2);
-}
-.decor-toolbar button { padding: 2px 7px; font-size: 13px; background: #eef0f3; color: #1c2026; border-color: transparent; }
-.decor-toolbar button.danger { background: #fde4e7; color: #c12b45; }
-
-/* labels step back while decorating */
-.html-layer.decorating .tag { opacity: 0.35; pointer-events: none; }
-
-/* the offscreen thumbnail renderer */
-.decor-baker { position: fixed; left: -10000px; top: 0; width: 112px; height: 112px; pointer-events: none; }

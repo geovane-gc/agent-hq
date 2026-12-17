@@ -171,7 +171,7 @@ export interface Appearance {
 /** staff: hired by a player, has a desk. repo: defined in the project's .claude/agents, lives on the balcony. */
 export type AgentKind = 'staff' | 'repo';
 
-/** Where a repo agent is right now (drives its 3D behaviour). */
+/** Where a repo agent is right now (drives its behaviour in the office). */
 export type RepoAgentLocation = 'balcony' | 'to_desk' | 'desk' | 'to_balcony';
 
 export interface RepoAgentInfo {
@@ -826,7 +826,7 @@ export interface WhiteboardInfo {
   /** Last element change. */
   updatedAt: number;
   /**
-   * Where the board hangs in the 3D world, e.g. `floor:<floorId>` (the easel
+   * Where the board hangs in the office, e.g. `floor:<floorId>` (the easel
    * by the task board) or a meeting room's wall. One board per spot; null =
    * only listed in the Whiteboards menu.
    */
@@ -909,7 +909,7 @@ export interface WhiteboardCommands {
   /** Stores pasted images (size limits apply); ids already stored are kept as they are. */
   whiteboard_add_files: { args: { id: ID; files: WhiteboardFile[] }; result: { stored: string[] } };
   whiteboard_files: { args: { id: ID; fileIds: string[] }; result: WhiteboardFile[] };
-  /** A small PNG of the board (data URL) for its 3D object and the list; null clears it. */
+  /** A small PNG of the board (data URL) for its place in the office and the list; null clears it. */
   whiteboard_set_thumbnail: { args: { id: ID; dataUrl: string | null }; result: null };
   whiteboard_thumbnail: { args: { id: ID }; result: { version: number; dataUrl: string | null } };
 }

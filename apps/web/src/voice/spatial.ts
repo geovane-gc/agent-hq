@@ -1,10 +1,10 @@
 // Who hears whom. Pure functions over the world snapshot, shared by the voice
-// engine (what to send, how loud to play) and the HUD and 3D (who's in the
+// engine (what to send, how loud to play) and the HUD and the scene (who's in the
 // meeting, who's in range). Every client computes the same answer from the
 // same presence data, so senders and listeners agree without extra messages.
 
 import type { Floor, ID, Snapshot, VoiceState } from '@agent-hq/protocol';
-import { fixtures, floorPlan, inMeetingRoom, meetingRoom, type FloorPlan, type MeetingRoom, type Vec3 } from '../office3d/layout.ts';
+import { fixtures, floorPlan, inMeetingRoom, meetingRoom, type FloorPlan, type MeetingRoom, type Vec3 } from '../floor/layout.ts';
 
 /** Presence older than this is ignored, as Players.tsx does. */
 const STALE_MS = 10 * 60_000;
@@ -14,9 +14,9 @@ const NEAR = 1.5;
 export interface Spot {
   floorId: ID;
   position: Vec3;
-  /** Yaw (first person) or 0 for parked avatars. */
+  /** Yaw when walking, 0 for parked avatars. */
   rotation: number;
-  /** Walking in first person (as opposed to parked at the boss desk or by the elevator). */
+  /** Walking around (as opposed to parked at the boss desk or by the elevator). */
   walking: boolean;
 }
 

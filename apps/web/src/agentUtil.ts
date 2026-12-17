@@ -76,10 +76,3 @@ export function levelProgress(xp: number) {
   const to = levelStart(lv + 1);
   return { level: lv, progress: (xp - from) / (to - from), toNext: to - xp };
 }
-
-/** Stable pseudo-random number in [0, 1) derived from a string (e.g. an agent id). */
-export function hash01(s: string, salt = 0): number {
-  let h = 2166136261 ^ salt;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return ((h >>> 0) % 100000) / 100000;
-}
