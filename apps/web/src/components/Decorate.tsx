@@ -5,7 +5,7 @@ import {
   FLOOR_MATERIALS, LIGHTING_PRESETS, THEME_PRESETS, WALL_FINISHES, WINDOW_VIEWS, type CatalogItem,
 } from '@agent-hq/protocol/catalog';
 import { usd } from '../format.ts';
-import { deleteItem, editor, recolorItem, redo, setDesks, setTheme, undo, useEditor } from '../office3d/decor/editor.ts';
+import { deleteItem, editor, recolorItem, redo, setDesks, setTheme, undo, useEditor } from '../floor/editor.ts';
 import { PIXEL_URL, usePixelAtlas } from '../pixel/atlas.ts';
 import { ART, FLOOR_LOOK } from '../pixel/look.ts';
 import { COLORS } from './forms.tsx';
@@ -13,7 +13,7 @@ import '../decor.css';
 
 // Decorate mode's HUD: a toolbar on top (undo/redo, grid, done) and a
 // drawer at the bottom with the catalog, the room style and desk upgrades.
-// The pixel side (ghost, picking, shortcuts) is pixel/PixelScene.tsx; the 3D side is office3d/decor/DecorEditor.tsx.
+// The scene side (ghost, picking, shortcuts) is pixel/PixelScene.tsx.
 
 const WALL_COLORS = ['#e9e4da', '#ffffff', '#f4f4f2', '#dfe7ef', '#e8dcd0', '#d5e3d5', '#f2d7d9', '#c9a27a', '#b4644a', '#7d8794', '#3a3f4b', '#2a2440'];
 const ITEM_COLORS = ['#e5484d', '#f76b15', '#ffcf33', '#30a46c', '#12a594', '#3d63dd', '#8e4ec6', '#d6409f', '#5b6b8c', '#8a6a4a', '#e8e2d6', '#2b2f36'];

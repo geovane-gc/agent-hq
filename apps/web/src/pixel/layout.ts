@@ -1,11 +1,11 @@
 // The Pixel view's floor plan: a pure function from the world to tiles, plus the isometric maths between tiles and
-// screen pixels. Everything the game stores is in metres on the 3D floor plan (office3d/layout.ts); this is the one
+// screen pixels. Everything the game stores is in metres on the floor plan (floor/layout.ts); this is the one
 // place that turns those into tiles.
 
 import type { Floor, FloorTheme, ID, Snapshot } from '@agent-hq/protocol';
 import { catalogItem, type CatalogItem } from '@agent-hq/protocol/catalog';
-import { itemRect, type Pose } from '../office3d/decor/placement.ts';
-import { balconyFront, fixtures, floorPlan, meetingRoom, windowSpots, type FloorPlan, type Rect } from '../office3d/layout.ts';
+import { itemRect, type Pose } from '../floor/placement.ts';
+import { balconyFront, fixtures, floorPlan, meetingRoom, windowSpots, type FloorPlan, type Rect } from '../floor/layout.ts';
 import { ART, type PixelKind } from './look.ts';
 
 /** Metres per tile. Keep equal to TILE_M in assets/pixel/common.py: the sprites are fitted to it. */
@@ -114,7 +114,7 @@ export function tileRect(plan: Rect, entry: CatalogItem, pose: Pose): TileRect {
   return { i0: a.i, j0: a.j, i1: b.i, j1: b.j };
 }
 
-/** What the room has built in, drawn like decorations: the lounge and the corner plants (see office3d/layout.ts colliders). */
+/** What the room has built in, drawn like decorations: the lounge and the corner plants (see floor/layout.ts colliders). */
 function fixedProps(plan: FloorPlan, theme: FloorTheme): Array<{ id: string; itemId: string; x: number; z: number; corner?: true }> {
   const f = fixtures(plan);
   const [lx, , lz] = f.lounge;

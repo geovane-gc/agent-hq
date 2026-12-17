@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { DecorItem, DeskStyle, Floor, FloorTheme, ID } from '@agent-hq/protocol';
 import { catalogItem, type DecorCategory } from '@agent-hq/protocol/catalog';
-import { run } from '../../api.ts';
+import { run } from '../api.ts';
 import type { Pose } from './placement.ts';
 
 // Decorate mode's state, shared by the HUD panel (components/Decorate.tsx)

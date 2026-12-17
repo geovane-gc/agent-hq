@@ -1,7 +1,7 @@
 /* The Pixel view's interface: the HUD and every panel opened from it, dressed like a pixel-art hotel game: dark floating cards
    on the scene, light grey windows with blue title bars, black 1px borders and bevelled buttons, a toolbar along the bottom.
-   Everything here is scoped by `.pixel-ui` on the app root (App.tsx sets it while the Pixel view is shown (office or campus)), so the
-   3D views keep the look styles.css gives them. Components keep their markup; this re-skins them through the shared tokens. */
+   Everything here is scoped by `.pixel-ui` on the app root (App.tsx sets it), over the base look styles.css gives the components.
+   Components keep their markup; this re-skins them through the shared tokens. */
 
 .pixel-ui {
   --bg: #1d1d23;
@@ -96,7 +96,7 @@
 .pixel-ui .note :is(.note-body, .note-body strong) { color: #111; }
 
 /* ---------- buttons: a flat colour with a bevel under it and a highlight over it */
-.pixel-ui :where(button:not([class]), button.small:not(.ghost), button.danger:not(.ghost, .icon-btn), .pm-compose-btn, .fp-enter) {
+.pixel-ui :where(button:not([class]), button.small:not(.ghost), button.danger:not(.ghost, .icon-btn), .pm-compose-btn) {
   background: #5ec16a; color: #fff; text-shadow: 1px 1px 0 #2a6e33; font-weight: 700;
   border: 1px solid #000; border-radius: 5px; box-shadow: inset 0 -3px 0 #3a9446, inset 0 1px 0 #8fe39a;
   transition: none;

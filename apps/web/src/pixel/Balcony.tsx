@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from 'react';
 import type { Agent, Floor, ID, Snapshot } from '@agent-hq/protocol';
 import { providerTag } from '../orchestrationView.ts';
-import { balconyFront, floorPlan } from '../office3d/layout.ts';
+import { balconyFront, floorPlan } from '../floor/layout.ts';
 import { PIXEL_URL, type LoadedAtlas } from './atlas.ts';
 import { avatarUrl, dressOf } from './avatar.ts';
 import { chairOf, layoutBalcony, type BalconyLayout } from './balcony.ts';

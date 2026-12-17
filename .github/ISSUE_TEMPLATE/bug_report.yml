@@ -43,7 +43,7 @@ body:
       label: Area
       description: Which part of Agent HQ is affected?
       options:
-        - 3D office / campus / cameras
+        - Office / campus view
         - Agent terminal (Claude Code session)
         - Agent status / hooks
         - Task board / auto-dispatch / worktrees

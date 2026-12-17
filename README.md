@@ -18,8 +18,8 @@
 
 Instead of juggling terminals, you run a company. Build a campus of studios, hire AI developers, hand out tasks on a
 whiteboard and walk up to anyone's desk to see exactly what they're doing. By default every employee is a real
-[Claude Code](https://claude.com/claude-code) session running in its own git worktree, and clicking their computer zooms
-into their monitor so you can type straight into their terminal.
+[Claude Code](https://claude.com/claude-code) session running in its own git worktree, and clicking their computer opens
+their monitor so you can type straight into their terminal.
 
 ![The office: agents at work, three of them raising a hand for approval](docs/screenshots/office-overview.jpg)
 
@@ -30,14 +30,12 @@ into their monitor so you can type straight into their terminal.
 ## Features
 
 **The office**
-- **Pixel office and campus**: the office opens as an isometric pixel-art hotel, the default view (👾). The campus has
+- **Pixel office and campus**: the office is an isometric pixel-art hotel (👾). The campus has
   one tower per building (web, desktop, games) and one storey per floor; click a storey to go in. Agents sit at their
   desks animated by their status; click one to open its monitor, or click an empty desk to recruit.
 - **Walk the floor**: click the floor and your character walks there around the furniture. Other players walk the same
   floor and you see them move; the boss computer, task board, whiteboards, elevator, meeting room and the balcony door
   are things you click. Everything has a pixel-style window and toolbar.
-- **3D views (being retired)**: the overview and first-person cameras (🗺️ 🚶, React Three Fiber) are still in the app
-  for now, behind the view switch.
 - **Living agents**: avatars type while their agent works, wave when it needs your approval, put their hands on their
   heads on errors and lean back when idle. Monitors scroll code or blink.
 - **Decorate mode**: a build mode for the owner (Menu → Decorate) with a catalog of 43 items in seven categories
@@ -51,11 +49,11 @@ into their monitor so you can type straight into their terminal.
   building exteriors (paint, glass, brick, concrete, timber) and a rooftop sign with your company's name. Desks per
   floor ("expand the office") and each agent's look are customizable too.
 - **Hand-drawn sprites**: the furniture, rooms, campus, balcony skyline and characters are drawn by Python scripts and
-  shipped as PNG sheets, so you don't need Python to play. The 3D views use Blender-made glTF models the same way.
+  shipped as PNG sheets, so you don't need Python to play.
 
 **The work**
-- **The real Claude Code terminal, per agent**: click an agent's computer and its monitor opens (in the 3D views the
-  camera flies into it), showing their actual Claude Code session (xterm.js on a PTY). Type to them, approve prompts, interrupt with Esc.
+- **The real Claude Code terminal, per agent**: click an agent's computer and its monitor opens,
+  showing their actual Claude Code session (xterm.js on a PTY). Type to them, approve prompts, interrupt with Esc.
 - **Hooks-driven status**: Claude Code hooks and its statusline tell the office what every agent is doing, when it needs
   permission and when a turn ends.
 - **Whiteboards**: Excalidraw boards the whole team draws on at once, with live cursors. Open one from the easel next
@@ -85,8 +83,8 @@ into their monitor so you can type straight into their terminal.
 - **The balcony crew**: the agents a repository defines in `.claude/agents` hang out on the office balcony, smoking.
   Summon one with a job and it walks to a hot desk and runs `claude --agent <name>` (read-only agents work in the
   repository itself, agents that edit get their own worktree and branch). When it's done it mails you a report and goes
-  back to the balcony. They can't be fired. Every floor has a balcony, along most of the front wall; in walk mode you
-  go out through its sliding glass door. Until the floor's projects define agents it only has empty benches (click
+  back to the balcony. They can't be fired. Every floor has a balcony, along most of the front wall; you walk out through its
+  sliding glass door. Until the floor's projects define agents it only has empty benches (click
   them for how to add some, and to re-scan).
 - **Boss computer**: your mail: reports from the crew (reply to keep the conversation going: the agent resumes the same
   Claude Code session) and e-mail with your teammates, with their characters' portraits and a private, persistent
@@ -114,7 +112,7 @@ office, and play together in multiplayer. `npm run typecheck`, `npm run build` a
 planned mechanics are still marked as TODOs in the code, and the app is only tested on Windows. Last commit: 2026-12-16.
 
 Implemented ✅
-- Pixel campus and office as the default view, with click-to-walk players (`apps/web/src/pixel/`, sprites from `assets/pixel/`), and the 3D overview and first-person cameras still alongside it (`apps/web/src/office3d/`)
+- Pixel campus and office, with click-to-walk players (`apps/web/src/pixel/`, sprites from `assets/pixel/`)
 - Per-agent Claude Code terminal over a PTY, status driven by Claude Code hooks (`packages/core/src/terminal.ts`, `packages/core/src/hooks/`)
 - Task board with git worktree per task and auto-dispatch (`packages/core/src/orchestrator.ts`, `packages/core/src/git.ts`)
 - Coordinators delegating through the built-in `agent-hq` MCP server (`packages/core/src/mcp/hq-mcp.ts`)
@@ -123,9 +121,8 @@ Implemented ✅
 - Excalidraw whiteboards, decorate mode, room/desk/building customization, career economy
 - Multiplayer via remote runners, proximity voice chat and meeting-room screen sharing
 - Electron desktop app and browser mode
-- In the Pixel view: your walking avatar and the other players, proximity voice, the meeting room with screen sharing, the task board, whiteboards, boss computer and elevator, the campus, the balcony crew and decorate mode with its room themes
 - Orchestration: floor channels, workflows with approval steps, Codex and OpenAI-compatible providers, a per-floor
-  backup model and the hand-off beams, bubbles and approval toast in both views (`channels.ts`, `workflows.ts`,
+  backup model and the hand-off beams, bubbles and approval toast (`channels.ts`, `workflows.ts`,
   `packages/core/src/adapters/`, `apps/web/src/orchestrationView.ts`)
 
 Missing or partial 🚧
@@ -133,7 +130,7 @@ Missing or partial 🚧
 - Room-style renovations are free in every mode; career pricing is not implemented (`packages/protocol/src/catalog.ts`)
 - macOS and Linux are supported by design but untested
 - No unit test suite; verification is the typecheck, build and smoke script
-- The Pixel view walks by clicking only: there is no WASD or push-to-look, and no zoom-into-the-monitor camera flight
+- Players walk by clicking only: there is no WASD or push-to-look, and no zoom-into-the-monitor camera flight
   (the terminal opens at once)
 - Codex support follows the fake CLI: its JSONL events and Claude's limit wording are not checked against the real tools
 - No Gemini provider, and a running workflow has no stop button (rejecting its approval step stops it)
@@ -142,10 +139,9 @@ Missing or partial 🚧
 
 | | |
 |---|---|
-| ![Campus](docs/screenshots/campus.png) **Campus**: one tower per studio; lit windows show who's working. | ![First person](docs/screenshots/first-person.png) **Walk mode**: first person, with collisions and a crosshair. |
-| ![Agent terminal](docs/screenshots/agent-terminal.png) **An agent's monitor**: the real Claude Code session, here asking to create a file. | ![Task board](docs/screenshots/task-board.png) **Task board**: worktree branches, assignees and review. |
-| ![Recruit](docs/screenshots/recruit-agent.png) **Recruiting**: role, model, permissions, look, coordinator and integrations. | ![Usage](docs/screenshots/usage-report.png) **Usage report**: per agent, project and day. |
-| ![Team](docs/screenshots/team-invites.png) **Team**: players and invite links. | |
+| ![Campus](docs/screenshots/campus.png) **Campus**: one tower per studio; lit windows show who's working. | ![Agent terminal](docs/screenshots/agent-terminal.png) **An agent's monitor**: the real Claude Code session, here asking to create a file. |
+| ![Task board](docs/screenshots/task-board.png) **Task board**: worktree branches, assignees and review. | ![Recruit](docs/screenshots/recruit-agent.png) **Recruiting**: role, model, permissions, look, coordinator and integrations. |
+| ![Usage](docs/screenshots/usage-report.png) **Usage report**: per agent, project and day. | ![Team](docs/screenshots/team-invites.png) **Team**: players and invite links. |
 
 ## Requirements
 
@@ -180,7 +176,6 @@ when dependencies changed, and the window restarts when `apps/desktop` changes.
 | `npm start` | The desktop app in production mode (builds the UI on first run) |
 | `npm run dev:web` / `npm run start:web` | The same in your browser: open the printed `?token=…` link |
 | `npm run join -- <host-url> --token <invite>` | Join a teammate's office as a runner (see [Multiplayer](#multiplayer)) |
-| `npm run models` | Regenerate the 3D models with Blender (optional) |
 | `npm run pixel` | Regenerate the Pixel view's sprites with Python 3 and Pillow (optional) |
 | `npm run smoke` | End-to-end test against the fakes in `scripts/` (no Claude, Codex or OpenAI account needed) |
 | `npm run typecheck` / `npm run build` | Type-check everything / build the web UI |
@@ -203,12 +198,10 @@ The `?token=…` in the link makes you the office owner. Keep it private.
 6. **Approve.** When an agent raises its hand, answer in its terminal or with **✓ Approve** / **✕ Deny**.
 7. **Review.** Finished turns move the task to *Review*. Read the branch, then mark it *Done*.
 
-Pixel view (👾, the default): click the floor to walk there; click an agent or an empty desk, the task board, the
+In the office (👾): click the floor to walk there; click an agent or an empty desk, the task board, the
 whiteboards, the boss computer, the elevator (next floor), the meeting room's screen or the balcony door to use them.
 The 🔍 button changes the zoom. In decorate mode, click an item to select it, `R` turns it, the arrow keys move it and
 `Delete` removes it.
-3D views (🗺️ 🚶): walk mode uses `W A S D` to move, `Shift` to run, mouse to look, click to use, `Esc` to release the
-mouse. Overview: drag to rotate, right-drag or `W A S D` to pan, wheel to zoom.
 
 **Orchestration** (Menu → 🤝 Orchestration) has three tabs for the floor you are on:
 
@@ -283,22 +276,10 @@ plus the setup it needs (for example the Blender add-on or the Unity package).
 ```
 packages/protocol   shared types: client/server protocol and runner protocol
 packages/core       host server, orchestrator, runners, Claude Code adapters, hooks, HQ MCP tools, terminal, SQLite
-apps/web            the game: the Pixel office and campus (default), the 3D views (React Three Fiber) and the HUD
+apps/web            the game: the Pixel office and campus and the HUD
 apps/desktop        the Electron app: starts the host server and shows the office
-assets/blender      the Blender script that generates every 3D model
 assets/pixel        the Python scripts that draw the Pixel view's sprites, characters and scenery
 docs                architecture notes and screenshots
-```
-
-### Regenerating the 3D models
-
-The models in `apps/web/public/models` are built by `assets/blender/build_assets.py`. With Blender 4.2+ on your PATH:
-
-```sh
-npm run models
-# or, with an explicit Blender path and preview renders:
-blender --background --factory-startup --python assets/blender/build_assets.py -- \
-  --out apps/web/public/models --preview ./previews
 ```
 
 ### Regenerating the pixel sprites

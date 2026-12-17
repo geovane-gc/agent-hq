@@ -155,10 +155,6 @@ button.chip.add:hover { color: var(--text); border-color: var(--border-strong); 
 /* ---------- scene + HUD */
 .app { position: relative; height: 100%; }
 .scene { position: absolute; inset: 0; }
-.scene canvas { display: block; }
-.html-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
-.html-layer .tag { pointer-events: auto; }
-.html-layer.hidden { display: none; }
 
 /* ---------- an agent's monitor, zoomed in */
 .monitor-overlay {
@@ -181,39 +177,6 @@ button.chip.add:hover { color: var(--text); border-color: var(--border-strong); 
 .monitor-note { background: #26324a; color: #c9d6f0; }
 .monitor-error { background: #4a1f28; color: #ffd6dd; }
 .monitor-foot { padding-top: 8px; color: #8d96a5; }
-
-/* ---------- walk mode */
-.crosshair { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4); pointer-events: none; z-index: 4; }
-.crosshair.active { width: 14px; height: 14px; margin: -7px; border-color: var(--accent); }
-.hover-label { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); background: rgb(0 0 0 / 0.65); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 13px; pointer-events: none; z-index: 4; white-space: nowrap; }
-.hover-label.bottom { top: auto; bottom: 20px; }
-.fp-enter { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 18px 28px; font-size: 18px; z-index: 4; box-shadow: 0 10px 30px rgb(0 0 0 / 0.3); }
-.fp-enter small { font-size: 12px; opacity: 0.85; }
-
-/* ---------- labels floating in the 3D world */
-.tag {
-  display: inline-flex; align-items: center; gap: 6px;
-  background: rgb(255 255 255 / 0.95); color: #1c2026;
-  border: 2px solid var(--idle); border-radius: 10px;
-  padding: 3px 8px; font-size: 12px; white-space: nowrap;
-  box-shadow: 0 3px 10px rgb(0 0 0 / 0.18);
-  user-select: none;
-}
-button.tag { cursor: pointer; }
-.tag-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
-.tag-text small { color: #5c6470; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
-.tag-text em { font-style: normal; color: #8a6d00; font-size: 11px; }
-.tag-icon { font-size: 15px; }
-.tag.status-working { border-color: var(--working); }
-.tag.status-awaiting_approval { border-color: var(--waiting); background: #fff4e0; }
-.tag.status-error { border-color: var(--error); }
-.tag.status-offline { opacity: 0.6; }
-.tag.selected { outline: 3px solid var(--accent); }
-.tag.recruit { border-style: dashed; border-color: #8a94a3; font-weight: 600; }
-.tag.sign { border-color: #3d63dd; font-weight: 600; }
-.tag.sign.boss { border-color: #b8860b; }
-.tag.player { border-width: 2px; font-weight: 600; }
-.tag.building-sign { font-size: 14px; padding: 5px 12px; border-width: 3px; }
 
 /* ---------- HUD: status card, view switch + menu, popovers, notifications */
 .status-card, .hud-corner .seg, .menu-btn, .popover, .note, .panel {
@@ -520,26 +483,18 @@ input[role='switch']:checked::after { transform: translateX(16px); }
 .account-badge .plan { font-size: 10px; font-weight: 600; text-transform: uppercase; padding: 0 6px; border-radius: 999px; background: #3d63dd; color: #fff; }
 .account-badge .muted { color: #8d96a5; }
 .account-switch { font-size: 12px; max-width: 240px; background: #1d2433; color: #e6e9ee; border: 1px solid #3a3f4b; border-radius: 6px; padding: 2px 6px; }
-.tag-text small.tag-provider { color: #5c6470; font-size: 10px; }
-.tag-text small.tag-provider.backup { color: #a85d00; font-weight: 600; }
-.tag:has(.tag-provider.backup) { box-shadow: 0 0 0 2px #ff9f1a; }
 /* An agent's channel message, as a bubble above its desk: it rises and fades, then the scene drops it. */
 .speech {
   width: max-content; max-width: 220px; padding: 5px 10px; background: #fff; color: #111; border: 1px solid #000; border-radius: 10px; font-size: 12px; line-height: 1.3;
   box-shadow: 0 2px 0 rgb(0 0 0 / 0.35); pointer-events: none; animation: speech 9s ease-out forwards;
 }
 @keyframes speech { 0% { transform: translateY(14px); opacity: 0; } 6% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
-.tag-text small.tag-account { color: #7a6a2a; font-size: 10px; }
 .takeover-pending { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #ffd9a0; }
 .takeover-alerts { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 7; }
 .takeover-card { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 2px solid var(--waiting); border-radius: 10px; padding: 8px 12px; font-size: 13px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
 .takeover-card.mine { border-color: var(--border); }
 
 /* ---------- balcony crew (repo agents), boss computer inbox, GitHub projects */
-.tag.repo-agent { border-color: #9b7a58; background: #fffaf3; }
-.tag.repo-agent.busy { border-style: dashed; }
-.tag.sign.balcony-empty { border-style: dashed; border-color: #9b7a58; font: inherit; font-size: 12px; font-weight: 600; }
-.tag.sign.balcony-empty small { font-weight: 400; color: #5c6470; }
 .balcony-howto pre { margin: 0; }
 .mail-badge { margin-left: 6px; background: var(--error); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; }
 .inbox { display: grid; grid-template-columns: minmax(230px, 300px) 1fr; gap: 16px; height: min(64vh, 620px); }
@@ -573,7 +528,7 @@ input[role='switch']:checked::after { transform: translateX(16px); }
   .mail-list { border-right: none; padding-right: 0; max-height: 30vh; }
 }
 
-/* ---------- voice chat and the meeting room (components/Voice.tsx, office3d/MeetingRoom.tsx) */
+/* ---------- voice chat and the meeting room (components/Voice.tsx, pixel/Meeting.tsx) */
 .voice-dock { position: absolute; right: 16px; bottom: 16px; z-index: 9; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; width: min(340px, calc(100% - 32px)); pointer-events: none; }
 .voice-dock > * { pointer-events: auto; }
 .voice-dock > .voice-bar, .voice-dock > .meeting-card, .voice-dock > .voice-hint, .voice-dock > .voice-panel { position: relative; z-index: 7; }
@@ -615,9 +570,6 @@ input[role='switch']:checked::after { transform: translateX(16px); }
 .share-line { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text); }
 .share-line.mine { color: var(--error); }
 .rec-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--error); flex: none; animation: pulse 1.4s ease-in-out infinite; }
-.tag.player.speaking { box-shadow: 0 0 0 3px color-mix(in srgb, var(--working) 55%, transparent), 0 3px 10px rgb(0 0 0 / 0.18); }
-.speaking-icon { font-size: 11px; line-height: 1; }
-.tag.screen-caption { font-size: 13px; padding: 5px 12px; }
 .screen-overlay { position: fixed; inset: 0; z-index: 11; display: grid; place-items: center; padding: 24px; background: rgb(10 12 16 / 0.7); animation: fade-in 0.15s ease-out; }
 .screen-frame { width: min(1600px, 100%); height: min(1000px, 100%); display: flex; flex-direction: column; background: #1c1e24; border-radius: 18px; padding: 10px 14px 14px; box-shadow: 0 30px 80px rgb(0 0 0 / 0.55); }
 .screen-video { flex: 1; min-height: 0; width: 100%; background: #000; border-radius: 8px; object-fit: contain; }
